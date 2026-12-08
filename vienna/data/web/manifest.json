@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-08T18:26:04+00:00",
+ "generated_at": "2026-12-08T20:19:50+00:00",
  "files": {
   "walk": "bin/walk.ef2077abb0f3.bin.gz",
-  "transit": "bin/transit.0a32a66c09f8.bin.gz",
+  "transit": "bin/transit.92a5a8cb31e9.bin.gz",
   "boundary": "bin/boundary.a0fedec66ad5.geojson"
  },
  "osm_timestamp": "2026-11-18T05:53:59Z",
@@ -10,20 +10,39 @@
   "url": "https://www.wienerlinien.at/ogd_realtime/doku/ogd/gtfs/gtfs.zip",
   "from": "2025-12-14",
   "to": "2026-12-12",
-  "license": "CC BY 4.0, Wiener Linien"
+  "license": "CC BY 4.0, Wiener Linien",
+  "rail": {
+   "name": "Austrian rail (\u00d6BB and other rail operators)",
+   "version": "6f3ab3e28656bbe4d3067359c2d54c81eccac73f",
+   "from": "2025-12-14",
+   "to": "2026-12-12",
+   "license": "https://mobilitaetsverbuende.atlassian.net/wiki/spaces/DBP/pages/185237505/Terms+of+Use",
+   "attribution": "Data source: Mobilit\u00e4tsverb\u00fcnde \u00d6sterreich OG - data.mobilitaetsverbuende.at",
+   "categories": [
+    "S",
+    "R",
+    "REX",
+    "CJX"
+   ],
+   "dates": {
+    "weekday": "2026-10-15",
+    "saturday": "2026-11-21",
+    "sunday": "2026-11-22"
+   }
+  }
  },
  "dayTypes": {
   "weekday": {
    "date": "2026-10-15",
-   "trips": 35516
+   "trips": 37874
   },
   "saturday": {
    "date": "2026-11-21",
-   "trips": 25724
+   "trips": 27905
   },
   "sunday": {
    "date": "2026-11-22",
-   "trips": 22532
+   "trips": 24700
   }
  }
 }
