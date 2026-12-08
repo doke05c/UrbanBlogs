@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-08T17:36:09+00:00",
+ "generated_at": "2026-12-08T17:50:18+00:00",
  "files": {
   "walk": "bin/walk.ef2077abb0f3.bin.gz",
-  "transit": "bin/transit.d6861631c98a.bin.gz",
+  "transit": "bin/transit.9fb89722732c.bin.gz",
   "boundary": "bin/boundary.a0fedec66ad5.geojson"
  },
  "osm_timestamp": "2026-11-18T05:53:59Z",
