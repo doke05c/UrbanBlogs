@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-08T20:30:50+00:00",
+ "generated_at": "2026-12-09T02:23:08+00:00",
  "files": {
   "walk": "bin/walk.ef2077abb0f3.bin.gz",
-  "transit": "bin/transit.5ba9deb55e27.bin.gz",
+  "transit": "bin/transit.066d05c1dd06.bin.gz",
   "boundary": "bin/boundary.a0fedec66ad5.geojson"
  },
  "osm_timestamp": "2026-11-18T05:53:59Z",
@@ -12,12 +12,9 @@
   "to": "2026-12-12",
   "license": "CC BY 4.0, Wiener Linien",
   "rail": {
-   "name": "Austrian rail (\u00d6BB and other rail operators)",
-   "version": "6f3ab3e28656bbe4d3067359c2d54c81eccac73f",
+   "attribution": "Data source: Mobilit\u00e4tsverb\u00fcnde \u00d6sterreich OG - data.mobilitaetsverbuende.at, via Transitland (transit.land)",
    "from": "2025-12-14",
    "to": "2026-12-12",
-   "license": "https://mobilitaetsverbuende.atlassian.net/wiki/spaces/DBP/pages/185237505/Terms+of+Use",
-   "attribution": "Data source: Mobilit\u00e4tsverb\u00fcnde \u00d6sterreich OG - data.mobilitaetsverbuende.at",
    "categories": [
     "S",
     "R",
