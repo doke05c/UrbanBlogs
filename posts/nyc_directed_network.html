@@ -65,6 +65,19 @@
                   padding: 0; margin: 0 0 8px; text-align: left; pointer-events: none; }
   #aboutToggle { display: none; }
 
+  /* once a pin is down the panel grows (radius stats), so the legend folds to its title the way it does on small screens
+     (the page adds .compact; tap the title to open it again). removing the pin unfolds it */
+  #map-legend.compact #legendToggle { pointer-events: auto; cursor: pointer; margin: 0; }
+  #map-legend.compact #legendToggle::after { content: ' \25B8'; }
+  #map-legend.compact.open #legendToggle { margin-bottom: 8px; }
+  #map-legend.compact.open #legendToggle::after { content: ' \25BE'; }
+  #map-legend.compact:not(.open) #legendBody { display: none; }
+  /* desktop: panel and legend share the left edge, so the panel stops above the legend (and scrolls) instead of running under it.
+     --legend-h is the legend's current height, kept up to date by the page script. 48px = panel top 16 + legend bottom 24 + 8 gap */
+  @media (min-width: 641px) and (min-height: 521px) {
+    #panel { max-height: calc(100% - 48px - var(--legend-h, 0px)); }
+  }
+
   /* small screens: fold the intro and the legend away until tapped */
   @media (max-width: 640px), (max-height: 520px) {
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
@@ -151,6 +164,20 @@ document.getElementById('aboutToggle').addEventListener('click', e => {
 document.getElementById('legendToggle').addEventListener('click', e => {
   e.currentTarget.setAttribute('aria-expanded', document.getElementById('map-legend').classList.toggle('open'));
 });
+//the panel's max height leaves room for the legend (see --legend-h in the CSS), so track the legend's height as it folds/unfolds
+new ResizeObserver(() => document.documentElement.style.setProperty('--legend-h', document.getElementById('map-legend').offsetHeight + 'px'))
+  .observe(document.getElementById('map-legend'));
+//fold the legend away while a pin (and its radius stats) is shown, unfold it when the pin is removed. only on a change, so a
+//legend the reader opened again stays open while they move the pin around
+let legendCompact = false;
+function setLegendCompact(on) {
+  if (on === legendCompact) return;
+  legendCompact = on;
+  const legend = document.getElementById('map-legend');
+  legend.classList.toggle('compact', on);
+  legend.classList.remove('open');
+  document.getElementById('legendToggle').setAttribute('aria-expanded', 'false');
+}
 
 //the network used to be inlined here as a ~14 MB object literal, which took seconds to parse and hundreds of MB of memory
 //on phones. it is now a compact binary that decodes straight into typed arrays (src/bike_network/network_format.js), and
@@ -414,8 +441,12 @@ const rgbStr = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 //legend rows (color, label) come with the network data, so they're set in Bike_Network_Expander next to the class colors
-$('legendBody').innerHTML = (D.legend || []).map(([color, label]) =>
-  `<div style="display:flex;align-items:center;margin-bottom:5px;"><span style="display:inline-block;width:16px;height:4px;background:${esc(color)};margin-right:8px;border-radius:1px;"></span><span>${esc(label)}</span></div>`).join('');
+//each row may carry a weight multiplier (third value), shown right-aligned as "×N"
+const legendRows = D.legend || [];
+$('legendBody').innerHTML = legendRows.map(([color, label, mult]) =>
+  `<div style="display:flex;align-items:center;margin-bottom:5px;"><span style="display:inline-block;width:16px;height:4px;background:${esc(color)};margin-right:8px;border-radius:1px;flex:none;"></span><span style="flex:1;">${esc(label)}</span>` +
+  (mult != null ? `<span style="margin-left:12px;font-variant-numeric:tabular-nums;color:#555;">&times;${fmt(mult, 2)}</span>` : '') + `</div>`).join('') +
+  (legendRows.some(r => r[2] != null) ? `<div style="margin-top:6px;color:#777;font-size:11px;">&times; = weight per foot of travel (lower is easier)</div>` : '');
 
 //line widths in pixels by zoom. class I is the thickest; the other classes are scaled down from it but never thinner than PX_MIN
 const ZOOMS  = [9, 12, 14, 16, 18];
@@ -515,6 +546,7 @@ map.on('sourcedata', litSettled); map.on('sourcedataabort', litSettled); map.on(
 function update() {
   updateReach();
   if (!ready) return;
+  setLegendCompact(!!pin);
   if (!pin) {
     drawLit(null); map.getSource('snap').setData(EMPTY);
     $('stats').textContent = ''; $('classes').innerHTML = ''; return;
