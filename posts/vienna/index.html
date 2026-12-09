@@ -67,9 +67,9 @@
     <input id="from" type="text" placeholder="From: address, place, or lat, lon" aria-label="Origin" autocomplete="off">
     <button id="swap" type="button" class="secondary" title="Swap origin and destination" aria-label="Swap">⇄</button>
     <input id="to" type="text" placeholder="To: address, place, or lat, lon" aria-label="Destination" autocomplete="off">
-    <select id="mode" aria-label="Travel mode" title="Walk only, or walk plus Wiener Linien U-Bahn, tram and bus">
+    <select id="mode" aria-label="Travel mode" title="Walk only, or walk plus U-Bahn, S-Bahn, regional trains, tram and bus">
       <option value="walk">Walk</option>
-      <option value="transit">Walk + transit</option>
+      <option value="transit" selected>Walk + transit</option>
     </select>
     <select id="pref" aria-label="Preferred route" title="Which transit option to show first">
       <option value="fastest">Fastest</option>
@@ -78,7 +78,7 @@
     </select>
     <input id="when" type="datetime-local" aria-label="Leave at (Vienna time)" title="Leave at (Vienna time). Used for transit routes and station departures.">
     <button id="routeGo" type="submit">Route</button>
-    <button id="pick" type="button" class="secondary" title="Click the map to set A, then B">Pick on map</button>
+    <button id="pick" type="button" class="secondary active" title="On: click the map to set A, then B. Off: click stations and paths for their details">Pick on map</button>
   </form>
   <form id="search">
     <input id="city" type="text" placeholder="Place in Vienna, e.g. Ottakring" aria-label="Place name" required>
@@ -381,7 +381,7 @@ const MAX_SNAP = 300;    // m from a point to the network
 const routeLayer = L.layerGroup().addTo(map);
 // Routes get their own pane so they stay above the path and transit layers, whenever those are switched on.
 map.createPane('routes').style.zIndex = 420; // overlayPane is 400; the city limits sit above at 450
-let routeMode = false; // "Pick on map" mode
+let routeMode = true; // "Pick on map" mode, on by default (the button starts out active to match)
 
 const haversine = (a, b) => {
   const R = 6371000, rad = Math.PI / 180;
@@ -1075,12 +1075,13 @@ document.getElementById('swap').addEventListener('click', () => {
   if (pts.A && pts.B) doRoute();
 });
 
-// Optional: click the map to set A, then B (a third click starts over).
+// Click the map to set A, then B (a third click starts over). On by default; turn it off to inspect stations and paths.
+map.getContainer().classList.toggle('routing', routeMode);
 document.getElementById('pick').addEventListener('click', e => {
   routeMode = !routeMode;
   e.currentTarget.classList.toggle('active', routeMode);
   map.getContainer().classList.toggle('routing', routeMode);
-  statusEl.textContent = routeMode ? 'Click the map to set A, then B.' : 'Pick on map is off.';
+  statusEl.textContent = routeMode ? 'Click the map to set A, then B.' : 'Pick on map is off: click stations and paths for details.';
 });
 
 map.on('click', e => {
@@ -1114,8 +1115,8 @@ cityLimits.then(layer => { if (layer) map.fitBounds(layer.getBounds()); });
     const counts = draw(await queryByArea());   // all pedestrian ways, drawn into the (hidden) layers
     if (!(await cityLimits)) { const [s, w, n, e] = W.h.bbox; map.fitBounds([[s, w], [n, e]]); }
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    setBusy(false, `Ready: ${total.toLocaleString()} pedestrian ways loaded. Turn layers on in the legend, ` +
-      'or enter an origin and a destination to route.');
+    setBusy(false, `Ready: ${total.toLocaleString()} pedestrian ways loaded. Click the map to set A, then B, or type an origin ` +
+      'and a destination. Turn layers on in the legend; turn off Pick on map to click stations and paths for details.');
   } catch (err) {
     setBusy(false, err.message);
   }
