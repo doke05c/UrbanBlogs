@@ -68,14 +68,14 @@ def rejoin_split_numbers(parts: list[str], expected: int | None = None) -> list[
 
 def parse_int(s: str) -> int | None:
     s = s.replace(",", "")
-    if s in ("-", "#DIV/0!", "N/A"):
+    if s in ("-", "#DIV/0!", "N/A", "#N/A"):
         return None
     return int(s)
 
 
 def parse_pct(s: str) -> float | None:
     s = s.rstrip("%")
-    if s in ("-", "#DIV/0!", "N/A", ""):
+    if s in ("-", "#DIV/0!", "N/A", "#N/A", ""):
         return None
     return float(s)
 
@@ -98,12 +98,16 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
 
     # The header lists all 12 months + "Year-to-Date" regardless of how
     # many months actually have data, so it can't tell us the real column
-    # count. Each data row holds `<months-present>` monthly values followed
-    # by a Year-to-Date total; derive the month count from the canonical
-    # "All Crossings / Total Vehicles" row (always present, fully populated).
+    # count. Each data row holds `n_cols` monthly values followed by a
+    # Year-to-Date total. Older partial-year PDFs omit unreported months
+    # (n_cols < 12); newer ones pad them with `0` (traffic) and `#N/A`
+    # (E-ZPass) so n_cols == 12. Both are derived from the canonical
+    # "All Crossings / Total Vehicles" row: n_cols from its length, and
+    # n_months (months with real data) by dropping trailing zero months.
     header_line = next(l for l in lines if l.startswith("(Eastbound Traffic)"))
     all_months = [p for p in header_line.split() if p in MONTHS]
 
+    n_cols: int | None = None
     n_months: int | None = None
     probe_crossing: str | None = None
     for line in lines:
@@ -112,10 +116,16 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
             probe_crossing = line
         elif probe_crossing == "All Crossings" and line.startswith("Total Vehicles"):
             vals = rejoin_split_numbers(line[len("Total Vehicles"):].split())
-            n_months = len(vals) - 1  # trailing value is the Year-to-Date total
+            n_cols = len(vals) - 1  # trailing value is the Year-to-Date total
+            monthly = [parse_int(v) for v in vals[:n_cols]]
+            n_months = n_cols
+            while n_months > 0 and not monthly[n_months - 1]:
+                n_months -= 1  # unreported month padded with 0 / blank
+            if any(not v for v in monthly[:n_months]):
+                raise ValueError(f"{path}: zero/blank month in the middle of the data: {monthly}")
             break
-    if not n_months or not 1 <= n_months <= 12:
-        raise ValueError(f"{path}: could not determine month count (got {n_months})")
+    if not n_cols or not 1 <= n_cols <= 12 or not n_months:
+        raise ValueError(f"{path}: could not determine month count (cols={n_cols}, months={n_months})")
     month_cols = all_months[:n_months]
 
     traffic_rows: list[dict] = []
@@ -141,8 +151,9 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
 
         # E-ZPass row
         if line.startswith("E-ZPass Usage"):
-            parts = line.split()
-            pcts = [p for p in parts if "%" in p and p != "(%)"]
+            # Positional tokens after the "(%)" label: n_cols monthly values
+            # (unreported months appear as "#N/A") then the annual value.
+            pcts = line.split("(%)", 1)[1].split()
             for i, mo in enumerate(month_cols):
                 if i < len(pcts):
                     val = parse_pct(pcts[i])
@@ -153,8 +164,8 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
                             "Month": mo,
                             "E-Z Pass Percent": val,
                         })
-            if len(pcts) > n_months:
-                val = parse_pct(pcts[-1])
+            if len(pcts) > n_cols:
+                val = parse_pct(pcts[n_cols])
                 if val is not None:
                     ezpass_rows.append({
                         "Year": year,
@@ -167,7 +178,7 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
         # Vehicle type row
         for vtype in VEHICLE_TYPES:
             if line.startswith(vtype):
-                parts = rejoin_split_numbers(line[len(vtype):].split(), expected=n_months + 1)
+                parts = rejoin_split_numbers(line[len(vtype):].split(), expected=n_cols + 1)
                 counts = [parse_int(p) for p in parts]
                 key = (current_crossing, vtype)
                 parsed[key] = {}
@@ -182,8 +193,8 @@ def parse_pdf(path: Path) -> tuple[list[dict], list[dict]]:
                             "Count": counts[i],
                         })
                 # YTD/Annual is the value after the month columns
-                if len(counts) > n_months and counts[n_months] is not None:
-                    ytd_vals[key] = counts[n_months]
+                if len(counts) > n_cols and counts[n_cols] is not None:
+                    ytd_vals[key] = counts[n_cols]
                 break
 
     validate(year, parsed, ytd_vals, month_cols)
