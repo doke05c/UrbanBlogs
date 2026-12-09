@@ -80,7 +80,8 @@
     #pref[hidden] { display: block; visibility: hidden; }
     #routeForm > * { min-width: 0; width: 100%; }
     input[type=text], input[type=datetime-local], select { padding: 4px 6px; font-size: 16px; height: 34px; }
-    button { padding: 4px 8px; height: 34px; font-size: 14px; }
+    header button { padding: 4px 8px; height: 34px; font-size: 14px; }
+    .prefrow .pref { padding: 4px 2px; font-size: 12px; white-space: nowrap; }
     header:not(.more) #search, header:not(.more) #view, header:not(.more) .opt { display: none; }
     #search { flex: 1 1 100%; max-width: none; }
     #status { font-size: 12px; min-height: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1165,7 +1166,7 @@ cityLimits.then(layer => { if (layer) map.fitBounds(layer.getBounds()); });
     if (!(await cityLimits)) { const [s, w, n, e] = W.h.bbox; map.fitBounds([[s, w], [n, e]]); }
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     setBusy(false, `Ready: ${total.toLocaleString()} pedestrian ways loaded. Click the map to set A, then B, or type an origin ` +
-      'and a destination. Turn layers on in the legend; turn off Pick on map to click stations and paths for details.');
+      'and a destination. Turn layers on under Map layers; turn off Pick on map to click stations and paths for details.');
   } catch (err) {
     setBusy(false, err.message);
   }
