@@ -161,8 +161,6 @@ xlsx_response.raise_for_status()
 with open(output_file, "wb") as f:
     f.write(xlsx_response.content)
 
-filepath.write_bytes(xlsx_response.content)
-
 fta_xlsx = pd.ExcelFile(output_file)
 
 df_fta_xlsx_upt = fta_xlsx.parse("UPT")
