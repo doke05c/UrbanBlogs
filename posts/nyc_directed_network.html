@@ -114,7 +114,7 @@
     <div class="muted" id="intro">
       <p>Not every street is built the same. Not even every bike lane is built the same!</p>
       <p>Literature <a href="https://nap.nationalacademies.org/resource/29333/9780309602396_508.pdf" target="_blank" rel="noopener">(Dill and Von Stroh 2022)</a> shows that protected bike lanes are the most effective way to ensure safety and confidence for new riders. Without protected bike lanes, riders feel less safe.</p>
-      <p>I developed a weighted network system using NYC Department of City Planning LION data, and assigning heavier weights to unprotected infrastructure. Protected lanes have the lowest weight, painted lanes have higher weights, then sharrows, then finally mixed traffic have the highest weights.</p>
+      <p>I developed a weighted network system using NYC Department of City Planning LION data, and assigning heavier weights to unprotected infrastructure. Protected lanes have the lowest weight, painted lanes have higher weights, then sharrows, then finally mixed traffic have the highest weights. Pedestrian-only paths without a bike lane are shared with walkers, so they weigh more than a painted lane but less than mixed traffic, and vehicle-only roads such as highways can't be biked at all.</p>
     </div>
 
     <div id="hint"><b>Loading network...</b></div>
@@ -191,6 +191,9 @@ function setOneWay(obey) {
   }
 }
 setOneWay(true);
+//impassable = can't be biked either way (vehicle-only roads with no bike lane, e.g. highways). pins never snap onto these
+const IMPASSABLE = new Uint8Array(N_SEG);
+for (let i = 0; i < N_SEG; i++) IMPASSABLE[i] = RAW_WF[i] === Infinity && RAW_WR[i] === Infinity ? 1 : 0;
 
 //flat coordinate storage: segment i owns XY[COFF[i] .. COFF[i+1])  as lon,lat,lon,lat,...
 const COFF = D.coff, XY = D.xy;   //the binary format stores coordinates in exactly this layout
@@ -274,8 +277,9 @@ function buildGrid() {
 (window.requestIdleCallback || (f => setTimeout(f, 500)))(() => { if (!GRID) GRID = buildGrid(); });
 
 //nearest point on any segment to (lon, lat). returns segment, t (0..1 along it), snapped lon/lat, distance in ft
+//skip: optional per-segment flags (Uint8Array); flagged segments are never matched (the pin passes IMPASSABLE)
 //(same result as scanning every piece in order: identical arithmetic per piece, and ties go to the lowest segment, then piece)
-function snap(lon, lat) {
+function snap(lon, lat, skip) {
   if (!GRID) GRID = buildGrid();
   const { x0, y0, CS, NX, NY, START, PI, PJ } = GRID;
   const px = lon * COS_LAT, py = lat;
@@ -283,6 +287,7 @@ function snap(lon, lat) {
   const visit = c => {
     for (let e = START[c]; e < START[c + 1]; e++) {
       const i = PI[e], j = PJ[e];
+      if (skip && skip[i]) continue;
       const ax = XY[j - 2] * COS_LAT, ay = XY[j - 1], bx = XY[j] * COS_LAT, by = XY[j + 1];
       const abx = bx - ax, aby = by - ay, len2 = abx * abx + aby * aby;
       let u = len2 > 0 ? ((px - ax) * abx + (py - ay) * aby) / len2 : 0;
@@ -427,7 +432,7 @@ const CLASS_ORDER = D.subs.map((_, k) => k).sort((a, b) => D.sub_widths[a] - D.s
 function tipHtml(i) {
   const wf = RAW_WF[i], wr = RAW_WR[i];
   const w = x => x === Infinity ? '&ndash;' : fmt(x, 1);
-  return `<b>${esc(D.names[D.name[i]])}</b><br/>Class: ${esc(D.subs[D.sub[i]])}<br/>Flow: ${wf !== Infinity && wr !== Infinity ? 'Two-Way' : 'One-Way'}<br/>Weight (fwd / rev): ${w(wf)} / ${w(wr)}`;
+  return `<b>${esc(D.names[D.name[i]])}</b><br/>Class: ${esc(D.subs[D.sub[i]])}<br/>Flow: ${IMPASSABLE[i] ? 'No bikes (vehicle-only road)' : wf !== Infinity && wr !== Infinity ? 'Two-Way' : 'One-Way'}<br/>Weight (fwd / rev): ${w(wf)} / ${w(wr)}`;
 }
 
 let ready = false, pin = null, marker = null, queued = false, dragging = false, hoverSeg = -1, hoverQueued = false, lastMouse = null;
@@ -480,7 +485,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
 
 function updateReach() {   //unit helper: shown as a hover tip on the "Weight radius" label
   const B = budget(), m = D.multipliers;
-  $('radiusLabel').title = `${fmt(B)} pts buys a straight run of about ${fmt(B / m[0] / 5280, 2)} mi on Class I, ${fmt(B / m[1] / 5280, 2)} mi Class II, ${fmt(B / m[2] / 5280, 2)} mi Class III, or ${fmt(B / m[3] / 5280, 2)} mi unmarked street`;
+  $('radiusLabel').title = `${fmt(B)} pts buys a straight run of about ${fmt(B / m[0] / 5280, 2)} mi on Class I, ${fmt(B / m[1] / 5280, 2)} mi Class II, ${fmt(B / m[2] / 5280, 2)} mi Class III${m.length > 4 ? `, ${fmt(B / m[4] / 5280, 2)} mi pedestrian-only path,` : ','} or ${fmt(B / m[3] / 5280, 2)} mi unmarked street`;
 }
 
 //MapLibre 3 doesn't coalesce setData(): every call stringifies the GeoJSON on the main thread and queues a full re-tile in
@@ -516,7 +521,7 @@ function update() {
   }
   const t0 = performance.now();
   const B = budget();
-  const sn = snap(pin.lng, pin.lat);
+  const sn = snap(pin.lng, pin.lat, IMPASSABLE);   //drop the pin on the nearest street you can actually bike
   if (!sn) return;
   const dist = dijkstra(sn, B);
   const lit = litSegments(dist, B, sn);
