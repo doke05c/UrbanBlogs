@@ -3,6 +3,6 @@
     Cross-Origin-Resource-Policy: cross-origin
 
 # Vienna map data: these file names carry a content hash, so they never change. Their manifest
-# (/vienna/data/web/manifest.json) keeps Netlify's default of always revalidating.
-/vienna/data/web/bin/*
+# (/posts/vienna/data/web/manifest.json) keeps Netlify's default of always revalidating.
+/posts/vienna/data/web/bin/*
     Cache-Control: public, max-age=31536000, immutable
