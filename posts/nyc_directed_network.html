@@ -28,7 +28,23 @@
   html, body { margin: 0; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
   #topbar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 2000; box-sizing: border-box;
             padding: 10px 16px; font-size: 14px; background: #fff; border-bottom: 1px solid #ddd; }
-  #stage { position: fixed; top: 40px; left: 0; right: 0; bottom: 0; }
+  /* route bar: sits under the top bar. route points can only be placed after pressing Set start / Set end here */
+  #navbar { position: fixed; top: 40px; left: 0; right: 0; height: 44px; z-index: 2000; box-sizing: border-box; margin: 0;
+            display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 13px; background: #f4f6fb; border-bottom: 1px solid #d5dbe8; }
+  #navbar .nav-title { color: #0a2472; margin-right: 4px; }
+  #navbar button { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; border: 1px solid #b8c2d8; border-radius: 4px;
+                   background: #fff; color: #222; display: inline-flex; align-items: center; gap: 6px; }
+  #navbar button:disabled { opacity: 0.5; cursor: default; }
+  #navbar button[aria-pressed="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
+  #navStatus { font-size: 12px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* A / B route markers on the map, and the matching badges on the bar buttons */
+  .nav-badge, .nav-marker { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+                            background: #0a2472; color: #fff; font-weight: 700; box-sizing: border-box; }
+  .nav-badge { width: 18px; height: 18px; font-size: 11px; }
+  #navbar button[aria-pressed="true"] .nav-badge { background: #fff; color: #0a2472; }
+  .nav-marker { width: 26px; height: 26px; font-size: 13px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.45); cursor: grab; }
+  #map.picking canvas { cursor: crosshair; }
+  #stage { position: fixed; top: 84px; left: 0; right: 0; bottom: 0; }
   #map { position: absolute; inset: 0; }
   #panel {
     position: absolute; top: 16px; left: 16px; z-index: 1000; width: 270px;
@@ -48,6 +64,11 @@
   #tip { position: absolute; display: none; z-index: 1100; pointer-events: none; background: #fff; color: #000; font-size: 12px; line-height: 1.4;
          padding: 6px 8px; border-radius: 4px; box-shadow: 0 1px 6px rgba(0,0,0,0.35); }
   #stats { margin-top: 8px; padding-top: 8px; border-top: 1px solid #ddd; min-height: 16px; }
+  /* route mode: the weight radius controls don't apply, so grey them out */
+  #panel.nav-mode .radius-ctl { opacity: 0.4; }
+  #panel button:disabled { opacity: 0.5; cursor: default; }
+  #panel .row button { white-space: nowrap; }
+  #panel .row:has(#clear) { gap: 8px; }
 
   /* the blog layout puts this page inside <main>, whose `main > * { margin-block: 35px }` pushed the fixed bar and the map
      35px down and left dark bands above and below them */
@@ -103,7 +124,9 @@
     /* the blog's styles.css makes every range input an absolutely positioned 2px line (for a date slider elsewhere);
        put it back in the flow here, keeping the thin line, with room above and below for its 24px thumb */
     #panel input[type=range] { position: relative; width: 100%; height: 2px; margin: 14px 0; }
-    #map-legend { top: 48px; bottom: auto; left: 8px; }
+    #map-legend { top: 92px; bottom: auto; left: 8px; }   /* under the top bar (40) and the route bar (44) */
+    #navbar { padding: 0 10px; gap: 6px; }
+    #navbar .nav-title { display: none; }
   }
   /* short landscape screens: the panel keeps floating on the left, so the legend moves bottom-right */
   @media (max-height: 520px) and (min-width: 641px) {
@@ -113,6 +136,12 @@
 </head>
 <body>
 <div id="topbar"><b><a href="/index">&larr; Back to Blog Homepage</a></b></div>
+<div id="navbar">
+  <b class="nav-title">Route</b>
+  <button type="button" id="navStart" aria-pressed="false" disabled><span class="nav-badge">A</span>Set start</button>
+  <button type="button" id="navEnd" aria-pressed="false" disabled><span class="nav-badge">B</span>Set end</button>
+  <span id="navStatus"></span>
+</div>
 
 <div id="stage">
 
@@ -132,14 +161,16 @@
 
     <div id="hint"><b>Loading network...</b></div>
     
-    <div class="row">
+    <div class="row radius-ctl">
       <label for="radiusNum" id="radiusLabel"><b>Weight radius</b></label>
       <span><input type="number" id="radiusNum" min="0" step="250" value="10000"> pts</span>
     </div>
-    <input type="range" id="radiusRange" min="0" max="100000" step="250" value="10000">
+    <input type="range" id="radiusRange" class="radius-ctl" min="0" max="100000" step="250" value="10000">
 
     <div class="row">
       <button id="clear">Remove pin</button>
+      <!-- leaves route mode (the route bar up top) and goes back to dropping a pin for the weight radius -->
+      <button id="radiusMode" disabled>Weight radius mode</button>
     </div>
     <div id="stats"></div>
     <div id="classes"></div>
@@ -363,6 +394,52 @@ function dijkstra(start, B) {
   return dist;
 }
 
+//lowest-weight route between two snapped points (route mode). same graph, weights and one-way rules as the radius search:
+//plain Dijkstra from the start point, stopped once nothing left in the heap can beat the best way found onto the end point's
+//segment, so the result is the exact minimum-weight route, not an approximation.
+//returns null when no bikeable route exists, else { cost, pieces } where pieces are [{ i, a, b, rev }] in travel order:
+//the stretch a..b (fractions along segment i, 0 = NodeIDFrom end) ridden forward (rev false) or against the drawing direction
+const PREV = new Int32Array(N_NODE);   //arc used to reach each node; -1 / -2 = straight off the start segment forward / reversed
+function shortestPath(A, Z) {
+  const dist = new Float64Array(N_NODE).fill(Infinity);
+  const h = new MinHeap();
+  const relax = (n, d, arc) => { if (d < dist[n]) { dist[n] = d; PREV[n] = arc; h.push(d, n); } };
+  const s = A.seg, e = Z.seg;
+  let best = Infinity, finish = null;   //finish: 'direct' (along the shared segment), 'fwd' (onto e at NF), 'rev' (onto e at NT)
+  if (s === e) {   //both points on one segment: riding straight along it is a candidate too
+    if (Z.t >= A.t && WF[s] !== Infinity) { best = (Z.t - A.t) * WF[s]; finish = 'direct'; }
+    if (Z.t <= A.t && WR[s] !== Infinity && (A.t - Z.t) * WR[s] < best) { best = (A.t - Z.t) * WR[s]; finish = 'direct'; }
+  }
+  if (WF[s] !== Infinity) relax(NT[s], (1 - A.t) * WF[s], -1);   //leave the start segment out its far end
+  if (WR[s] !== Infinity) relax(NF[s], A.t * WR[s], -2);         //...or out its near end
+  while (h.size) {
+    const u = h.pop(), d = h.topKey;
+    if (d > dist[u]) continue;
+    if (d >= best) break;   //every node still queued is at least this far, so no cheaper finish is left
+    if (u === NF[e] && WF[e] !== Infinity && d + Z.t * WF[e] < best) { best = d + Z.t * WF[e]; finish = 'fwd'; }
+    if (u === NT[e] && WR[e] !== Infinity && d + (1 - Z.t) * WR[e] < best) { best = d + (1 - Z.t) * WR[e]; finish = 'rev'; }
+    for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {
+      const arc = ARCS[a], i = arc >> 1, rev = arc & 1;
+      const w = rev ? WR[i] : WF[i];
+      if (w === Infinity) continue;
+      relax(rev ? NF[i] : NT[i], d + w, arc);
+    }
+  }
+  if (finish === null) return null;
+  if (finish === 'direct') return { cost: best, pieces: [{ i: s, a: Math.min(A.t, Z.t), b: Math.max(A.t, Z.t), rev: Z.t < A.t }] };
+  //walk the PREV arcs back from where the route enters the end segment, then flip into travel order
+  const pieces = [finish === 'fwd' ? { i: e, a: 0, b: Z.t, rev: false } : { i: e, a: Z.t, b: 1, rev: true }];
+  let n = finish === 'fwd' ? NF[e] : NT[e];
+  while (PREV[n] >= 0) {
+    const arc = PREV[n], i = arc >> 1, rev = (arc & 1) === 1;
+    pieces.push({ i, a: 0, b: 1, rev });
+    n = rev ? NT[i] : NF[i];   //the node this arc left from
+  }
+  pieces.push(PREV[n] === -1 ? { i: s, a: A.t, b: 1, rev: false } : { i: s, a: 0, b: A.t, rev: true });
+  pieces.reverse();
+  return { cost: best, pieces };
+}
+
 function mergeIntervals(iv) {
   const pairs = [];
   for (let j = 0; j < iv.length; j += 2) if (iv[j + 1] - iv[j] > 1e-9) pairs.push([iv[j], iv[j + 1]]);
@@ -467,6 +544,11 @@ function tipHtml(i) {
 }
 
 let ready = false, pin = null, marker = null, queued = false, dragging = false, hoverSeg = -1, hoverQueued = false, lastMouse = null;
+//one mode at a time: 'radius' (a pin and its weight radius) or 'nav' (a lowest-weight route from A to B).
+//armed: which route point the next map click places ('A', 'B' or null). only the Set start / Set end buttons arm it
+const NAV_BLUE = '#0a2472';
+let mode = 'radius', armed = null;
+const navPt = { A: null, B: null }, navMarker = { A: null, B: null };   //{lng, lat} and their draggable markers
 const budget = () => Math.max(0, parseFloat($('radiusNum').value) || 0);
 const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; update(); }); };
 
@@ -490,7 +572,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
     if (x < west) west = x; if (x > east) east = x; if (y < south) south = y; if (y > north) north = y;
   }
   map.addSource('net', { type: 'vector', tiles: [location.origin + '/src/bike_network/tiles/{z}/{x}/{y}.pbf'], maxzoom: 15, bounds: [west, south, east, north] });
-  for (const id of ['lit', 'hover', 'snap']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
+  for (const id of ['lit', 'hover', 'snap', 'route', 'routeSnap']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
 
   const addLine = (id, source, paint, filter) => {
     const layer = { id, type: 'line', source, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint };
@@ -503,13 +585,21 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   addLine('glow-mid',   'lit', { 'line-color': hl, 'line-width': 12, 'line-blur': 6,  'line-opacity': 0.6 });
   for (const k of CLASS_ORDER) addLine(`net-${k}`, 'net', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1) }, ['==', ['get', 'k'], k]);
   for (const k of CLASS_ORDER) addLine(`lit-${k}`, 'lit', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1.7) }, ['==', ['get', 'k'], k]);
+  //route mode: the same halo + thick class colors as the radius, but in dark blue
+  addLine('route-glow-outer', 'route', { 'line-color': NAV_BLUE, 'line-width': 30, 'line-blur': 18, 'line-opacity': 0.4 });
+  addLine('route-glow-mid',   'route', { 'line-color': NAV_BLUE, 'line-width': 12, 'line-blur': 6,  'line-opacity': 0.7 });
+  for (const k of CLASS_ORDER) addLine(`route-${k}`, 'route', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1.7) }, ['==', ['get', 'k'], k]);
   addLine('hover', 'hover', { 'line-color': '#000000', 'line-width': 5, 'line-opacity': 0.7 });
   addLine('snap-link', 'snap', { 'line-color': '#3c3c3c', 'line-width': 2 }, ['==', ['geometry-type'], 'LineString']);
   map.addLayer({ id: 'snap-pt', type: 'circle', source: 'snap', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-width': 3, 'circle-stroke-color': hl } }, before);
+  addLine('route-snap-link', 'routeSnap', { 'line-color': '#3c3c3c', 'line-width': 2 }, ['==', ['geometry-type'], 'LineString']);
+  map.addLayer({ id: 'route-snap-pt', type: 'circle', source: 'routeSnap', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-width': 3, 'circle-stroke-color': NAV_BLUE } }, before);
 
   ready = true;
-  $('hint').innerHTML = '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it.';
+  $('navStart').disabled = $('navEnd').disabled = false;
+  showHint();
   update();
 });
 
@@ -543,9 +633,26 @@ function litSettled(e) {
 }
 map.on('sourcedata', litSettled); map.on('sourcedataabort', litSettled); map.on('error', litSettled);
 
+//per-class mileage table (fixed order, thickest class first, so rows stay put between updates). used by both modes
+const MERGE = { 'Combo II + I': 'Combo I + II', 'Combo III + I': 'Combo I + III', 'Combo III + II': 'Combo II + III' };
+function classTable(miles, totalLabel) {
+  const groups = new Map();   //label -> { color, miles }, kept in thickest-class-first order
+  for (const k of [...CLASS_ORDER].reverse()) {
+    const name = MERGE[D.subs[k]] || D.subs[k];
+    const g = groups.get(name) || { color: D.sub_colors[k], miles: 0 };
+    g.miles += miles[k];
+    groups.set(name, g);
+  }
+  let total = 0; for (const m of miles) total += m;
+  const rows = [...groups].map(([name, g]) => `<tr style="opacity:${g.miles > 0.005 ? 1 : 0.4}"><td><span class="sw" style="background:${rgbStr(g.color)}"></span>${esc(name)}</td><td style="text-align:right">${fmt(g.miles, 2)} mi</td></tr>`).join('');
+  return `<table>${rows}<tr style="border-top:1px solid #ddd"><td><b>${esc(totalLabel)}</b></td><td style="text-align:right"><b>${fmt(total, 2)} mi</b></td></tr></table>`;
+}
+const pieceMiles = (i, a, b) => (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT / 5280;
+
 function update() {
   updateReach();
   if (!ready) return;
+  if (mode === 'nav') { updateRoute(); return; }
   setLegendCompact(!!pin);
   if (!pin) {
     drawLit(null); map.getSource('snap').setData(EMPTY);
@@ -559,7 +666,7 @@ function update() {
   const lit = litSegments(dist, B, sn);
 
   const miles = new Float64Array(D.subs.length);
-  for (const { i, a, b } of lit) miles[D.sub[i]] += (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT / 5280;
+  for (const { i, a, b } of lit) miles[D.sub[i]] += pieceMiles(i, a, b);
   let nodes = 0; for (let n = 0; n < N_NODE; n++) if (dist[n] !== Infinity) nodes++;
 
   drawLit(lit);
@@ -567,21 +674,116 @@ function update() {
     { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[pin.lng, pin.lat], [sn.lon, sn.lat]] } },
     { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [sn.lon, sn.lat] } } ] });
 
-  //per-class mileage inside the radius (fixed order, thickest class first, so rows stay put between pin drops)
-  const MERGE = { 'Combo II + I': 'Combo I + II', 'Combo III + I': 'Combo I + III', 'Combo III + II': 'Combo II + III' };
-  const groups = new Map();   //label -> { color, miles }, kept in thickest-class-first order
-  for (const k of [...CLASS_ORDER].reverse()) {
-    const name = MERGE[D.subs[k]] || D.subs[k];
-    const g = groups.get(name) || { color: D.sub_colors[k], miles: 0 };
-    g.miles += miles[k];
-    groups.set(name, g);
-  }
-  let total = 0; for (const m of miles) total += m;
-  const rows = [...groups].map(([name, g]) => `<tr style="opacity:${g.miles > 0.005 ? 1 : 0.4}"><td><span class="sw" style="background:${rgbStr(g.color)}"></span>${esc(name)}</td><td style="text-align:right">${fmt(g.miles, 2)} mi</td></tr>`).join('');  
-  $('classes').innerHTML = `<table>${rows}<tr style="border-top:1px solid #ddd"><td><b>Total in radius</b></td><td style="text-align:right"><b>${fmt(total, 2)} mi</b></td></tr></table>`;
+  $('classes').innerHTML = classTable(miles, 'Total in radius');
   $('stats').innerHTML =
     `Pin snapped <b>${fmt(sn.distFt)} ft</b> onto <b>${esc(D.names[D.name[sn.seg]])}</b> (${esc(D.subs[D.sub[sn.seg]])})<br>` +
     `${fmt(lit.length)} street pieces lit, ${fmt(nodes)} intersections reached <span class="muted">(${fmt(performance.now() - t0)} ms)</span>`;
+}
+
+//route mode: snap A and B onto the nearest bikeable streets and draw the lowest-weight route between them
+function updateRoute() {
+  setLegendCompact(!!(navPt.A || navPt.B));
+  const snaps = {}, snapFeatures = [];
+  for (const key of ['A', 'B']) {
+    const p = navPt[key];
+    if (!p) continue;
+    const sn = snaps[key] = snap(p.lng, p.lat, IMPASSABLE);
+    if (!sn) continue;
+    snapFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.lng, p.lat], [sn.lon, sn.lat]] } },
+                      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [sn.lon, sn.lat] } });
+  }
+  map.getSource('routeSnap').setData({ type: 'FeatureCollection', features: snapFeatures });
+  const where = key => `<b>${key}</b> snapped ${fmt(snaps[key].distFt)} ft onto <b>${esc(D.names[D.name[snaps[key].seg]])}</b>`;
+
+  if (!snaps.A || !snaps.B) {
+    map.getSource('route').setData(EMPTY);
+    $('classes').innerHTML = '';
+    const have = snaps.A ? 'A' : snaps.B ? 'B' : null;
+    $('stats').innerHTML = have ? `${where(have)}<br><span class="muted">Press <b>Set ${have === 'A' ? 'end' : 'start'}</b> in the route bar to place ${have === 'A' ? 'B' : 'A'}.</span>` : '';
+    return;
+  }
+  const t0 = performance.now();
+  const r = shortestPath(snaps.A, snaps.B);
+  if (!r) {
+    map.getSource('route').setData(EMPTY);
+    $('classes').innerHTML = '';
+    $('stats').innerHTML = `${where('A')}<br>${where('B')}<br><b>No bikeable route</b> connects these two points (one-way rules and bike-free roads included).`;
+    return;
+  }
+  const byClass = D.subs.map(() => []), miles = new Float64Array(D.subs.length);
+  for (const { i, a, b } of r.pieces) {
+    miles[D.sub[i]] += pieceMiles(i, a, b);
+    const p = clipPath(i, a, b);
+    if (p && p.length >= 2) byClass[D.sub[i]].push(p);
+  }
+  map.getSource('route').setData({ type: 'FeatureCollection',
+    features: byClass.map((coords, k) => ({ type: 'Feature', properties: { k }, geometry: { type: 'MultiLineString', coordinates: coords } })).filter(f => f.geometry.coordinates.length) });
+  let totalMi = 0; for (const m of miles) totalMi += m;
+  const avg = totalMi > 0 ? r.cost / (totalMi * 5280) : 0;   //weight per foot: 1 = all protected lanes, 8 = all mixed traffic
+  $('classes').innerHTML = classTable(miles, 'Total route');
+  $('stats').innerHTML = `${where('A')}<br>${where('B')}<br>` +
+    `Lowest-weight route: <b>${fmt(totalMi, 2)} mi</b>, <b>${fmt(r.cost)} pts</b> (avg &times;${fmt(avg, 2)} per ft) ` +
+    `<span class="muted">(${fmt(performance.now() - t0)} ms)</span>`;
+}
+
+//the hint at the top of the panel, by mode
+function showHint() {
+  if (!ready) return;
+  $('hint').innerHTML = mode === 'radius'
+    ? (pin ? 'Drag the pin, or click somewhere else, to move it. Or press <b>Set start</b> in the route bar above to plan a route.'
+           : '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it. To plan a route instead, press <b>Set start</b> in the route bar above.')
+    : armed ? `<b>Click the map to place ${armed === 'A' ? 'the start (A)' : 'the end (B)'}.</b> Press Esc to cancel.`
+    : '<b>Route mode.</b> Press <b>Set start</b> or <b>Set end</b> in the route bar above, then click the map. Drag A or B to adjust. <b>Weight radius mode</b> goes back to the radius.';
+  $('navStatus').textContent = mode !== 'nav' ? '' : armed ? `Click the map to place ${armed}` : navPt.A && navPt.B ? '' : 'Pick a point to place';
+}
+
+//switch modes. entering route mode removes the radius pin; leaving it removes A, B and the route
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  if (m === 'nav') {
+    if (marker) marker.remove();
+    marker = null; pin = null;
+    drawLit(null); map.getSource('snap').setData(EMPTY);
+  } else {
+    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; }
+    armed = null;
+    map.getSource('route').setData(EMPTY); map.getSource('routeSnap').setData(EMPTY);
+  }
+  $('panel').classList.toggle('nav-mode', m === 'nav');
+  $('radiusNum').disabled = $('radiusRange').disabled = m === 'nav';
+  $('radiusMode').disabled = m === 'radius';
+  $('clear').textContent = m === 'nav' ? 'Remove A + B' : 'Remove pin';
+  $('stats').textContent = ''; $('classes').innerHTML = '';
+  syncArmed();
+  schedule();
+}
+
+//arm (or disarm, by pressing the same button again) the placing of A or B
+function arm(key) {
+  if (key) setMode('nav');
+  armed = armed === key ? null : key;
+  syncArmed();
+}
+function syncArmed() {
+  $('navStart').setAttribute('aria-pressed', armed === 'A');
+  $('navEnd').setAttribute('aria-pressed', armed === 'B');
+  $('map').classList.toggle('picking', !!armed);
+  showHint();
+}
+
+function placeNav(key, ll) {
+  navPt[key] = { lng: ll.lng, lat: ll.lat };
+  if (!navMarker[key]) {
+    const el = document.createElement('div');
+    el.className = 'nav-marker'; el.textContent = key;
+    const m = navMarker[key] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(ll).addTo(map);
+    const moved = () => { const p = m.getLngLat(); navPt[key] = { lng: p.lng, lat: p.lat }; schedule(); };
+    m.on('dragstart', () => { dragging = true; hideTip(); });
+    m.on('drag', moved); m.on('dragend', () => { dragging = false; moved(); });
+  } else navMarker[key].setLngLat(ll);
+  showHint();
+  schedule();
 }
 
 //hover: find the street nearest the cursor ourselves (same snap() as the pin), so thin lines are easy to hit
@@ -620,19 +822,35 @@ function placePin(ll) {
     marker.on('dragstart', () => { dragging = true; hideTip(); });
     marker.on('drag', moved); marker.on('dragend', () => { dragging = false; moved(); });
   } else marker.setLngLat(ll);
-  $('hint').textContent = 'Drag the pin, or click somewhere else, to move it.';
+  showHint();
   schedule();
 }
 
+//map clicks: radius mode drops the radius pin. route mode only places A or B while Set start / Set end is pressed
 map.on('click', e => {
-  if (e.originalEvent.target.closest('.maplibregl-marker')) return;
-  placePin(e.lngLat);
+  if (!ready || e.originalEvent.target.closest('.maplibregl-marker')) return;
+  if (mode === 'radius') { placePin(e.lngLat); return; }
+  if (!armed) return;
+  const key = armed;
+  armed = null;   //one click places one point; press the button again to move it by clicking
+  syncArmed();
+  placeNav(key, e.lngLat);
 });
+$('navStart').addEventListener('click', () => arm('A'));
+$('navEnd').addEventListener('click', () => arm('B'));
+$('radiusMode').addEventListener('click', () => setMode('radius'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { armed = null; syncArmed(); } });
 
 $('radiusNum').addEventListener('input', () => { $('radiusRange').value = Math.min(budget(), +$('radiusRange').max); schedule(); });
 $('radiusRange').addEventListener('input', () => { $('radiusNum').value = $('radiusRange').value; schedule(); });
 
-$('clear').addEventListener('click', () => { if (marker) marker.remove(); marker = null; pin = null; schedule(); });
+$('clear').addEventListener('click', () => {
+  if (mode === 'nav') {   //route mode: remove A and B (stays in route mode)
+    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; }
+  } else { if (marker) marker.remove(); marker = null; pin = null; }
+  showHint();
+  schedule();
+});
 updateReach();
 }   // end main(D)
 </script>
