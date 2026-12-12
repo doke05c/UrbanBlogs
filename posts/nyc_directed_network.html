@@ -1,3 +1,6 @@
+---
+title: Bike Network Router
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,11 +8,11 @@
      Bike_Network_Expander (python route_test.py --urbanblogs <this repo>); don't edit that by hand. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bike Network Expander: The Bikeable Radius</title>
+<title>Bike Network Router</title>
 <meta name="description" content="Begin exploring how infrastructural inequities plague New York City's cycling network, by seeing how far you could comfortably ride around your area.">
 
 <meta property="og:type" content="website">
-<meta property="og:title" content="Bike Network Expander: The Bikeable Radius">
+<meta property="og:title" content="Bike Network Router">
 <meta property="og:description" content="Begin exploring how infrastructural inequities plague New York City's cycling network, by seeing how far you could comfortably ride around your area.">
 <meta property="og:url" content="https://urbanblogs.netlify.app/posts/nyc_directed_network.html">
 <meta property="og:image" content="https://urbanblogs.netlify.app/assets/images/bike_previewsc.png">
@@ -34,6 +37,7 @@
   #navbar .nav-title { color: #0a2472; margin-right: 4px; }
   #navbar button { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; border: 1px solid #b8c2d8; border-radius: 4px;
                    background: #fff; color: #222; display: inline-flex; align-items: center; gap: 6px; }
+  #navbar button { flex: none; white-space: nowrap; }
   #navbar button:disabled { opacity: 0.5; cursor: default; }
   #navbar button[aria-pressed="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
   #navStatus { font-size: 12px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -171,6 +175,7 @@
   <b class="nav-title">Route</b>
   <button type="button" id="navStart" aria-pressed="false" disabled><span class="nav-badge">A</span>Set start</button>
   <button type="button" id="navEnd" aria-pressed="false" disabled><span class="nav-badge">B</span>Set end</button>
+  <button type="button" id="navSwap" aria-label="Switch A and B" title="Switch A and B" disabled>&#8644; Switch</button>
   <span id="navStatus"></span>
 </div>
 
@@ -188,7 +193,7 @@
 
   <div id="panel">
     <div class="panel-head">
-      <h3>The Bikeable Radius Explorer</h3>
+      <h3>Bike Network Router</h3>
       <button type="button" id="aboutToggle" aria-expanded="false" aria-controls="intro">About</button>
     </div>
     <div class="muted" id="intro">
@@ -441,7 +446,7 @@ function dijkstra(start, B) {
 //lowest-weight route between two snapped points (route mode). same graph, weights and one-way rules as the radius search:
 //plain Dijkstra from the start point, stopped once nothing left in the heap can beat the best way found onto the end point's
 //segment, so the result is the exact minimum-weight route, not an approximation.
-//wf / wr: what each segment costs forward / reversed (Infinity = can't). the weights by default; SHORT_F / SHORT_R give the shortest route
+//wf / wr: what each segment costs forward / reversed (Infinity = can't). the weights by default; shortCosts give the shortest route
 //returns null when no bikeable route exists, else { cost, pieces } where pieces are [{ i, a, b, rev }] in travel order:
 //the stretch a..b (fractions along segment i, 0 = NodeIDFrom end) ridden forward (rev false) or against the drawing direction
 const PREV = new Int32Array(N_NODE);   //arc used to reach each node; -1 / -2 = straight off the start segment forward / reversed
@@ -605,15 +610,31 @@ function clipPath(i, a, b) {
   out.push(pointAt(db));
   return out;
 }
-//what shortestPath() minimizes for the shortest route: feet, plus a little of the weight, with the same one-way and no-bikes
-//rules. on feet alone it picks a busy street over the bike lane next to it to save a foot or two, so weight settles the
-//near-ties: 0.01 ft per pt means a mile of mixed traffic is only worth avoiding for a detour of up to ~370 ft
-const SHORT_FT_PER_PT = 0.01;
-const SHORT_F = new Float64Array(N_SEG), SHORT_R = new Float64Array(N_SEG);
-for (let i = 0; i < N_SEG; i++) {
-  const ft = SEG_LEN[i] * FT_PER_DEG_LAT;
-  SHORT_F[i] = WF[i] === Infinity ? Infinity : ft + SHORT_FT_PER_PT * WF[i];
-  SHORT_R[i] = WR[i] === Infinity ? Infinity : ft + SHORT_FT_PER_PT * WR[i];
+//the shortest route, for comparison. on feet alone it takes busy streets over the bike lane next to them to save a foot or
+//two, so it may go up to SHORT_MAX_EXTRA further than the true shortest route where that saves enough weight. it minimizes
+//feet + (ft per pt) * weight, strongest setting first (0.1 = a mile of mixed traffic is worth ~3,700 ft of detour to a
+//protected lane), and steps down until the route is within that limit. same one-way and no-bikes rules as the weights
+const SHORT_MAX_EXTRA = 0.10;
+//walkways of bridges that have their own bike path right beside them. the shortest route counts these at their full weight
+//(2.5 per ft), not as plain feet: some are a little shorter than the bike path, and it would take them just for that
+const BRIDGE_WALKWAYS = new Set(['WILLIAMSBURG BR PEDESTRIAN PATH', 'BROOKLYN BRIDGE PEDESTRIAN PATH', 'MANHATTAN BRIDGE PEDESTRIAN PATH',
+  'ED KOCH QUEENSBORO BR PED PATH', 'GEORGE WASHINGTON BRDG PED PATH', 'WASHINGTON BRIDGE PED PATH']);
+const isWalkwayName = D.names.map(n => BRIDGE_WALKWAYS.has(n.trim()));
+const SHORT_FT_PER_PT = [0.1, 0.07, 0.04, 0.02, 0.01];
+const shortCosts = [0, ...SHORT_FT_PER_PT].map(k => [WF, WR].map(w => {
+  const out = new Float64Array(N_SEG);
+  for (let i = 0; i < N_SEG; i++) out[i] = w[i] === Infinity ? Infinity : (isWalkwayName[D.name[i]] ? w[i] : SEG_LEN[i] * FT_PER_DEG_LAT) + k * w[i];
+  return out;
+}));
+function shortRoute(A, Z) {
+  const strict = shortestPath(A, Z, ...shortCosts[0]);   //the true shortest (apart from the walkways)
+  if (!strict) return null;
+  const maxFt = routeTotals(strict.pieces).ft * (1 + SHORT_MAX_EXTRA);
+  for (const costs of shortCosts.slice(1)) {
+    const r = shortestPath(A, Z, ...costs);
+    if (routeTotals(r.pieces).ft <= maxFt) return r;
+  }
+  return strict;
 }
 //length (ft) and weight (pts) of a route's pieces
 function routeTotals(pieces) {
@@ -886,7 +907,7 @@ function update() {
 //route mode: how the lowest-weight route (ft, pts) compares with the shortest one, which can also be drawn on the map as a dashed line
 let showShort = false;   //the "Show shortest route on map" checkbox; off until the reader ticks it
 function compareShortest(snaps, ft, pts) {
-  const r = shortestPath(snaps.A, snaps.B, SHORT_F, SHORT_R), t = routeTotals(r.pieces);
+  const r = shortRoute(snaps.A, snaps.B), t = routeTotals(r.pieces);
   const extra = ft - t.ft, same = extra < 1 || pts <= 0;   //(less than a foot apart = the same route)
   const lines = same ? [] : r.pieces.map(({ i, a, b }) => clipPath(i, a, b)).filter(p => p && p.length >= 2);
   map.getSource('routeShort').setData(lines.length && showShort
@@ -998,6 +1019,7 @@ placeDirections();
 //the hint at the top of the panel, by mode
 function showHint() {
   if (!ready) return;
+  $('navSwap').disabled = !navPt.A && !navPt.B;
   $('hint').innerHTML = mode === 'radius'
     ? (pin ? 'Drag the pin, or click somewhere else, to move it. Or press <b>Set start</b> in the route bar above to plan a route.'
            : '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it. To plan a route instead, press <b>Set start</b> in the route bar above.')
@@ -1055,6 +1077,17 @@ function placeNav(key, ll) {
   } else navMarker[key].setLngLat(ll);
   showHint();
   schedule();
+}
+
+//switch A and B: same two places (and the same streets they were snapped to), ridden the other way
+function swapNav() {
+  const swap = o => { [o.A, o.B] = [o.B, o.A]; };
+  swap(navPt); swap(snapPick);
+  const at = { ...navPt }, picks = { ...snapPick };
+  for (const key of ['A', 'B']) {
+    if (at[key]) { placeNav(key, at[key]); snapPick[key] = picks[key]; }   //(placeNav clears the pick)
+    else { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; }
+  }
 }
 
 //hover: find the street nearest the cursor ourselves (same snap() as the pin), so thin lines are easy to hit
@@ -1124,6 +1157,7 @@ map.on('click', e => {
 });
 $('navStart').addEventListener('click', () => arm('A'));
 $('navEnd').addEventListener('click', () => arm('B'));
+$('navSwap').addEventListener('click', swapNav);
 $('stats').addEventListener('click', e => {   //"switch to ..." next to a snapped street
   const b = e.target.closest('.snap-switch');
   if (!b) return;
