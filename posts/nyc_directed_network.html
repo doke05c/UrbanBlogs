@@ -132,6 +132,10 @@
   @media (max-height: 520px) and (min-width: 641px) {
     #map-legend { left: auto; right: 10px; bottom: 34px; }
   }
+  /* TEST ONLY: crossing review points (commented out after the review)
+  #xingKey { position: absolute; right: 10px; bottom: 30px; z-index: 1050; background: #fff; color: #111; border: 1px solid #bbb; border-radius: 6px;
+    padding: 6px 9px; font-size: 12px; line-height: 1.5; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+  #xingKey .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #555; vertical-align: -1px; } */
 </style>
 </head>
 <body>
@@ -147,6 +151,13 @@
 
   <div id="map"></div>
   <div id="tip"></div>
+  <!-- TEST ONLY: crossing review key (commented out after the review)
+  <div id="xingKey"><b>Crossing review (test)</b> <label><input type="checkbox" id="xingShow" checked> show</label><br>
+    <span class="dot" style="background:#d7191c"></span>Blocked: passes over/under (<span id="xn-blocked">0</span>)<br>
+    <span class="dot" style="background:#fdae61"></span>Kept: level change, check (<span id="xn-level_change">0</span>)<br>
+    <span class="dot" style="background:#7b3294"></span>Kept: bridge at same level, check (<span id="xn-same_level_bridge">0</span>)<br>
+    <span class="dot" style="background:#000"></span>Manual block (<span id="xn-manual">0</span>)
+    <span class="dot" style="background:#2c7bb6;margin-left:8px"></span>Manual allow (<span id="xn-allowed">0</span>)</div> -->
 
   <div id="panel">
     <div class="panel-head">
@@ -597,6 +608,19 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   map.addLayer({ id: 'route-snap-pt', type: 'circle', source: 'routeSnap', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-width': 3, 'circle-stroke-color': NAV_BLUE } }, before);
 
+  //TEST ONLY: crossing review points written by route_test.py (src/bike_network/crossings_test.json). commented out after the review
+  //fetch('/src/bike_network/crossings_test.json').then(r => r.ok ? r.json() : []).then(pts => {
+  //  for (const p of pts) { const el = $('xn-' + p.kind); if (el) el.textContent = +el.textContent + 1; }
+  //  map.addSource('xing', { type: 'geojson', data: { type: 'FeatureCollection', features: pts.map(p => ({ type: 'Feature',
+  //    properties: { kind: p.kind, node: p.node, levels: JSON.stringify(p.levels), note: p.note || '' },
+  //    geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) } });
+  //  map.addLayer({ id: 'xing-pt', type: 'circle', source: 'xing', paint: {
+  //    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3, 14, 6, 17, 9],
+  //    'circle-color': ['match', ['get', 'kind'], 'blocked', '#d7191c', 'level_change', '#fdae61', 'same_level_bridge', '#7b3294', 'manual', '#000000', 'allowed', '#2c7bb6', '#888888'],
+  //    'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } });
+  //  $('xingShow').addEventListener('change', e => map.setLayoutProperty('xing-pt', 'visibility', e.target.checked ? 'visible' : 'none'));
+  //}).catch(e => console.warn('crossing review points:', e));
+
   ready = true;
   $('navStart').disabled = $('navEnd').disabled = false;
   showHint();
@@ -800,6 +824,20 @@ function onHover() {
   hoverQueued = false;
   if (!ready || !lastMouse || dragging) return;
   const { lngLat, point } = lastMouse;
+  //TEST ONLY: hovering a crossing review point shows what's at that node, level by level (commented out after the review; uncomment all the TEST ONLY blocks to bring the points back)
+  //const xf = map.getLayer('xing-pt') && map.getLayoutProperty('xing-pt', 'visibility') !== 'none' ?
+  //  map.queryRenderedFeatures([[point.x - 7, point.y - 7], [point.x + 7, point.y + 7]], { layers: ['xing-pt'] }) : [];
+  //if (xf.length) {
+  //  const pr = xf[0].properties, KIND = { blocked: 'Blocked (passes over/under, no connection)', level_change: 'Kept connected: level change', same_level_bridge: 'Kept connected: bridge at same level', manual: 'Manual block', allowed: 'Manual allow' };
+  //  const lv = Object.entries(JSON.parse(pr.levels)).map(([l, st]) => `<b>${esc(l === 'M' ? 'M (ground)' : l || 'streets')}</b>: ${st.map(esc).join(', ')}`).join('<br>');
+  //  const tip = $('tip');
+  //  tip.innerHTML = `<b>${esc(KIND[pr.kind] || pr.kind)}</b><br>LION node ${esc(pr.node)}<br>${lv}${pr.note ? '<br><i>' + esc(pr.note) + '</i>' : ''}`;
+  //  tip.style.display = 'block';
+  //  tip.style.left = Math.min(point.x + 14, window.innerWidth - 260) + 'px';
+  //  tip.style.top = (point.y + 14) + 'px';
+  //  if (hoverSeg >= 0) setHover(-1);
+  //  return;
+  //}
   const s = snap(lngLat.lng, lngLat.lat);
   const ftPerPx = 78271.517 * Math.cos(lngLat.lat * Math.PI / 180) / Math.pow(2, map.getZoom()) * 3.28084;   //MapLibre: 512px tiles
   if (!s || s.distFt > HOVER_PX * ftPerPx) { hideTip(); return; }
