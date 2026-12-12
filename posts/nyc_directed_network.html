@@ -333,6 +333,14 @@ setOneWay(true);
 //impassable = can't be biked either way (vehicle-only roads with no bike lane, e.g. highways). pins never snap onto these
 const IMPASSABLE = new Uint8Array(N_SEG);
 for (let i = 0; i < N_SEG; i++) IMPASSABLE[i] = RAW_WF[i] === Infinity && RAW_WR[i] === Infinity ? 1 : 0;
+//the Staten Island Ferry: boarding it costs all its points at once (set in route_test.py), the rest of the line is free. its
+//length isn't ridden, so it doesn't count toward distances or the class shares. points don't snap onto it: no boarding midway
+const FERRY = new Uint8Array(N_SEG), NO_SNAP = IMPASSABLE.slice();
+let FERRY_PTS = 0;
+for (let i = 0; i < N_SEG; i++) if (D.names[D.name[i]].trim() === 'STATEN ISLAND FERRY ROUTE') {
+  FERRY[i] = NO_SNAP[i] = 1;
+  FERRY_PTS = Math.max(FERRY_PTS, RAW_WF[i], RAW_WR[i]);
+}
 
 //flat coordinate storage: segment i owns XY[COFF[i] .. COFF[i+1])  as lon,lat,lon,lat,...
 const COFF = D.coff, XY = D.xy;   //the binary format stores coordinates in exactly this layout
@@ -614,7 +622,7 @@ function litSegments(dist, B, start) {
       if (wr !== Infinity) iv.push(Math.max(0, start.t - (wr > 0 ? B / wr : 1)), start.t);
     }
     if (!iv.length) continue;
-    for (const [a, b] of mergeIntervals(iv)) out.push({ i, a, b });
+    for (const [a, b] of mergeIntervals(iv)) if (!FERRY[i] || b - a === 1) out.push({ i, a, b });   //(the ferry is all or nothing)
   }
   return out;
 }
@@ -660,7 +668,7 @@ const isWalkwayName = D.names.map(n => BRIDGE_WALKWAYS.has(n.trim()));
 const SHORT_FT_PER_PT = [0.1, 0.07, 0.04, 0.02, 0.01];
 const shortCosts = [0, ...SHORT_FT_PER_PT].map(k => [WF, WR].map(w => {
   const out = new Float64Array(N_SEG);
-  for (let i = 0; i < N_SEG; i++) out[i] = w[i] === Infinity ? Infinity : (isWalkwayName[D.name[i]] ? w[i] : SEG_LEN[i] * FT_PER_DEG_LAT) + k * w[i];
+  for (let i = 0; i < N_SEG; i++) out[i] = w[i] === Infinity ? Infinity : (isWalkwayName[D.name[i]] ? w[i] : FERRY[i] ? 0 : SEG_LEN[i] * FT_PER_DEG_LAT) + k * w[i];
   return out;
 }));
 function shortRoute(A, Z) {
@@ -673,10 +681,12 @@ function shortRoute(A, Z) {
   }
   return strict;
 }
+//feet ridden between a and b (0..1) along a segment: none on the ferry
+const rideFt = (i, a, b) => FERRY[i] ? 0 : (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT;
 //length (ft) and weight (pts) of a route's pieces
 function routeTotals(pieces) {
   let ft = 0, pts = 0;
-  for (const { i, a, b, rev } of pieces) { ft += (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT; pts += (b - a) * (rev ? WR[i] : WF[i]); }
+  for (const { i, a, b, rev } of pieces) { ft += rideFt(i, a, b); pts += (b - a) * (rev ? WR[i] : WF[i]); }
   return { ft, pts };
 }
 
@@ -870,12 +880,12 @@ const CLASS_ORDER = D.subs.map((_, k) => k).sort((a, b) => D.sub_widths[a] - D.s
 function tipHtml(i) {
   const wf = RAW_WF[i], wr = RAW_WR[i];
   const w = x => x === Infinity ? '&ndash;' : fmt(x, 1);
-  return `<b>${esc(D.names[D.name[i]])}</b><br/>Class: ${esc(D.subs[D.sub[i]])}<br/>Flow: ${IMPASSABLE[i] ? 'No bikes (vehicle-only road)' : wf !== Infinity && wr !== Infinity ? 'Two-Way' : 'One-Way'}<br/>Weight (fwd / rev): ${w(wf)} / ${w(wr)}`;
+  return `<b>${esc(D.names[D.name[i]])}</b><br/>Class: ${esc(D.subs[D.sub[i]])}<br/>Flow: ${IMPASSABLE[i] ? 'No bikes (vehicle-only road)' : wf !== Infinity && wr !== Infinity ? 'Two-Way' : 'One-Way'}<br/>${FERRY[i] ? `Weight: ${fmt(FERRY_PTS)} per crossing` : `Weight (fwd / rev): ${w(wf)} / ${w(wr)}`}`;
 }
 
 //snap a placed point. pick = the street the reader switched to (a snapKey), kept while it is still one of the choices there
 function snapPoint(p, pick) {
-  const options = snapOptions(p.lng, p.lat, IMPASSABLE);   //only streets you can actually bike
+  const options = snapOptions(p.lng, p.lat, NO_SNAP);   //only streets you can actually bike
   return options.length ? { ...(options.find(s => snapKey(s) === pick) || options[0]), options } : null;
 }
 const besideText = (s, from) => {   //'above' / 'below' relative to another street at the same spot
@@ -1017,7 +1027,7 @@ function classTable(miles, totalLabel, showShare) {
   const rows = [...groups].map(([name, g]) => `<tr style="opacity:${g.miles > 0.005 ? 1 : 0.4}"><td><span class="sw" style="background:${rgbStr(g.color)}"></span>${esc(name)}</td><td style="text-align:right;white-space:nowrap">${fmt(g.miles, 2)} mi</td>${share(g.miles)}</tr>`).join('');
   return `<table>${rows}<tr style="border-top:1px solid #ddd"><td><b>${esc(totalLabel)}</b></td><td style="text-align:right"><b>${fmt(total, 2)} mi</b></td>${showShare ? '<td></td>' : ''}</tr></table>`;
 }
-const pieceMiles = (i, a, b) => (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT / 5280;
+const pieceMiles = (i, a, b) => rideFt(i, a, b) / 5280;
 
 function update() {
   updateReach();
@@ -1105,10 +1115,11 @@ function updateRoute() {
   map.getSource('route').setData({ type: 'FeatureCollection',
     features: byClass.map((coords, k) => ({ type: 'Feature', properties: { k }, geometry: { type: 'MultiLineString', coordinates: coords } })).filter(f => f.geometry.coordinates.length) });
   let totalMi = 0; for (const m of miles) totalMi += m;
-  const avg = totalMi > 0 ? r.cost / (totalMi * 5280) : 0;   //weight per foot: 1 = all protected lanes, 8 = all mixed traffic
+  const ferry = r.pieces.some(p => FERRY[p.i]) ? FERRY_PTS : 0;
+  const avg = totalMi > 0 ? (r.cost - ferry) / (totalMi * 5280) : 0;   //weight per foot: 1 = all protected lanes, 8 = all mixed traffic
   $('classes').innerHTML = classTable(miles, 'Total route', true);
   $('stats').innerHTML = `<div class="route-total"><div><b>${fmt(totalMi, 2)}</b> mi</div><div><b>${fmt(r.cost)}</b> pts</div></div>` +
-    `<div class="route-note">Lowest-weight route, avg &times;${fmt(avg, 2)} per ft</div>` +
+    `<div class="route-note">Lowest-weight route, avg &times;${fmt(avg, 2)} per ft${ferry ? `, plus ${fmt(ferry)} pts for the Staten Island Ferry (its length isn't counted)` : ''}</div>` +
     compareShortest(snaps, totalMi * 5280, r.cost) +
     `${where('A')}<br>${where('B')}`;
   showDirections(r.pieces);
@@ -1142,7 +1153,7 @@ function showDirections(pieces) {
   const steps = routeSteps(real.length ? real : pieces);
   const rows = steps.map(s => {
     const name = `<b>${esc(streetName(s.name))}</b>`, cls = MERGE[D.subs[s.sub]] || D.subs[s.sub];
-    const info = `${stepDist(s.ft)}<span class="sw" style="background:${rgbStr(D.sub_colors[s.sub])}"></span>${s.mixed ? 'mostly ' : ''}${esc(cls)}`;
+    const info = D.names[s.name].trim() === 'STATEN ISLAND FERRY ROUTE' ? `${fmt(FERRY_PTS)} pts per crossing` : `${stepDist(s.ft)}<span class="sw" style="background:${rgbStr(D.sub_colors[s.sub])}"></span>${s.mixed ? 'mostly ' : ''}${esc(cls)}`;
     if (s.turn === null) {
       const dir = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(((s.heading + 360) % 360) / 45) % 8];
       return row(badge('A'), `Head ${dir} on ${name}`, info);
@@ -1271,7 +1282,7 @@ async function geocode(query) {
   const out = [];
   let outside = false;
   for (const r of rows) {
-    const lng = +r.lon, lat = +r.lat, sn = snap(lng, lat, IMPASSABLE);
+    const lng = +r.lon, lat = +r.lat, sn = snap(lng, lat, NO_SNAP);
     if (!sn || sn.distFt > GEO_MAX_FT) { outside = true; continue; }
     if (out.some(o => Math.hypot((o.lng - lng) * COS_LAT, o.lat - lat) * FT_PER_DEG_LAT < 150)) continue;   //several listings in one building
     const a = r.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' ');
