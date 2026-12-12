@@ -95,20 +95,33 @@ title: Bike Network Router
   #expand { margin: 10px 0; padding: 8px 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; }
   #expand[hidden], #expandBody[hidden] { display: none; }
   #panel #expandToggle { width: 100%; text-align: left; font-weight: 600; color: #0a2472; background: none; border: 0; padding: 2px 0; }
+  #panel #xpAdvanced { display: block; width: 100%; margin-top: 8px; padding: 8px 0 2px; text-align: left; color: #0a2472; background: none; border: 0; border-top: 1px solid #e4e7ee; }
   #expandToggle::after { content: ' \25B8'; }
+  #xpAdvanced.changed::after { content: ' (changed)'; }
   #expandToggle[aria-expanded="true"]::after { content: ' \25BE'; }
   #expand h4 { margin: 12px 0 3px; font-size: 13px; text-align: left; }
-  #expand .muted { font-size: 11px; }
-  #expand label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 9px; }
-  #expand output { flex: none; font-weight: 600; white-space: nowrap; }
-  #panel #expand input[type=range] { position: relative; display: block; width: 100%; height: 2px; margin: 12px 0 14px; }
+  #expand .muted, #xpSettings .muted { font-size: 11px; }
+  #xpSettings { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; box-sizing: border-box; overflow-y: auto; padding: 16px 20px; border: 0; border-radius: 8px;
+                box-shadow: 0 8px 32px rgba(0,0,0,0.35); background: #fff; color: #222; font-size: 13px; line-height: 1.4; }
+  #xpSettings::backdrop { background: rgba(10,36,114,0.18); }
+  #xpSettings h3 { margin: 0; font-size: 15px; text-align: left; }
+  #xpSettings h4 { margin: 14px 0 0; font-size: 13px; text-align: left; color: #0a2472; }
+  #xpSettings .muted { color: #666; }
+  #xpSettings button { min-height: 36px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  #xpSettings button:disabled { opacity: 0.5; cursor: default; }
+  .xp-head, .xp-foot { display: flex; align-items: center; justify-content: space-between; }
+  .xp-foot { margin-top: 18px; }
+  #xpSettings #xpClose { min-width: 36px; padding: 0; margin-right: -10px; border: 0; background: none; font-size: 22px; line-height: 1; color: #555; }
+  #xpSettings label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 9px; }
+  #xpSettings output { flex: none; font-weight: 600; white-space: nowrap; }
+  #xpSettings input[type=range] { box-sizing: border-box; position: relative; display: block; width: 100%; height: 2px; margin: 12px 0 14px; }
   .gap-row { display: flex; gap: 2px; margin-top: 3px; }
   #panel .gap-row button { flex: 1 1 0; min-width: 0; min-height: 0; height: 15px; padding: 0; border: 0; border-radius: 2px; background: var(--gap-fine); }
   #panel .gap-row button[aria-pressed="true"] { outline: 2px solid #0a2472; outline-offset: 1px; z-index: 1; }
   #panel .gap-detour, #panel .gap-row .gap-detour { background: var(--gap-detour); }
   #panel .gap-rough, #panel .gap-row .gap-rough { background: var(--gap-rough); }
   #panel .gap-detour.gap-rough, #panel .gap-row .gap-detour.gap-rough { background: linear-gradient(135deg, var(--gap-detour) 50%, var(--gap-rough) 50%); }
-  .gap-key { display: flex; gap: 12px; margin: 6px 0; font-size: 11px; }
+  .gap-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; font-size: 11px; }
   .gap-key i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
   #buildList { list-style: none; margin: 6px 0 0; padding: 0; }
   #buildList li { display: flex; gap: 8px; margin: 0; padding: 6px 0; border-top: 1px solid #e4e7ee; }
@@ -280,31 +293,39 @@ title: Bike Network Router
         <h4>Where it falls short</h4>
         <div class="muted">A to B, left to right. Each row cuts the route into smaller pieces. Pick a piece to see it on the map.</div>
         <div id="gapRows"></div>
-        <div class="gap-key"><span><i class="gap-detour"></i>Long detour</span><span><i class="gap-rough"></i>Rough ride</span><span><i class="gap-detour gap-rough"></i>Both</span></div>
+        <div class="gap-key"><span><i class="gap-detour"></i>Long detour</span><span><i class="gap-rough"></i>Uncomfortable in traffic</span><span><i class="gap-detour gap-rough"></i>Both</span></div>
         <div id="gapInfo" role="status"></div>
-        <label for="xpTol">Extra distance allowed per 1% of weight saved <output id="xpTolOut"></output></label>
-        <input type="range" id="xpTol" min="0.25" max="3" step="0.25" value="1">
-        <label for="xpRough">A ride is rough above <output id="xpRoughOut"></output></label>
-        <input type="range" id="xpRough" min="1.5" max="7" step="0.5" value="3">
-        <label for="xpPiece">Smallest piece to check <output id="xpPieceOut"></output></label>
-        <input type="range" id="xpPiece" min="0.1" max="1" step="0.05" value="0.25">
         <h4>What to build</h4>
         <div id="buildInfo" role="status"></div>
         <ol id="buildList"></ol>
-        <label for="xpWorth">Each foot with no lane today must save <output id="xpWorthOut"></output></label>
-        <input type="range" id="xpWorth" min="0.5" max="6.5" step="0.5" value="1.5">
-        <label for="xpUpgrade">Each foot replacing Class II or III must save <output id="xpUpgradeOut"></output></label>
-        <input type="range" id="xpUpgrade" min="0.25" max="4" step="0.25" value="0.5" aria-describedby="xpUpgradeNote">
-        <div class="muted" id="xpUpgradeNote">On the same street, Class I saves 1 pt per ft over Class II, and 4 over Class III.</div>
-        <label for="xpMin">Shortest project <output id="xpMinOut"></output></label>
-        <input type="range" id="xpMin" min="0" max="2640" step="110" value="550">
-        <label for="xpMax">Longest project <output id="xpMaxOut"></output></label>
-        <input type="range" id="xpMax" min="0.25" max="5" step="0.25" value="5">
-        <button type="button" id="xpReset">Reset controls</button>
+        <button type="button" id="xpAdvanced" aria-haspopup="dialog">Advanced algorithm settings</button>
       </div>
     </section>
     <div id="classes"></div>
   </div>
+
+  <!-- the expander's settings, in a window of their own. the starting values are the chosen defaults -->
+  <dialog id="xpSettings" aria-labelledby="xpTitle">
+    <div class="xp-head"><h3 id="xpTitle">Advanced algorithm settings</h3><button type="button" id="xpClose" aria-label="Close">&times;</button></div>
+    <h4>Finding gaps</h4>
+    <label for="xpTol">Extra distance allowed per 1% of weight saved <output id="xpTolOut"></output></label>
+    <input type="range" id="xpTol" min="0.25" max="3" step="0.25" value="1">
+    <label for="xpRough">A ride is uncomfortable in traffic above <output id="xpRoughOut"></output></label>
+    <input type="range" id="xpRough" min="1.5" max="7" step="0.5" value="2">
+    <label for="xpPiece">Smallest piece to check <output id="xpPieceOut"></output></label>
+    <input type="range" id="xpPiece" min="0.1" max="1" step="0.05" value="0.2">
+    <h4>Choosing what to build</h4>
+    <label for="xpWorth">Each foot with no lane today must save <output id="xpWorthOut"></output></label>
+    <input type="range" id="xpWorth" min="0.5" max="6.5" step="0.5" value="1">
+    <label for="xpUpgrade">Each foot replacing Class II or III must save <output id="xpUpgradeOut"></output></label>
+    <input type="range" id="xpUpgrade" min="0.25" max="4" step="0.25" value="0.5" aria-describedby="xpUpgradeNote">
+    <div class="muted" id="xpUpgradeNote">On the same street, Class I saves 1 pt per ft over Class II, and 4 over Class III.</div>
+    <label for="xpMin">Shortest project <output id="xpMinOut"></output></label>
+    <input type="range" id="xpMin" min="0" max="2640" step="110" value="880">
+    <label for="xpMax">Longest project <output id="xpMaxOut"></output></label>
+    <input type="range" id="xpMax" min="0.25" max="5" step="0.25" value="3">
+    <div class="xp-foot"><button type="button" id="xpReset">Reset to defaults</button><button type="button" id="xpDone">Done</button></div>
+  </dialog>
 
   <!-- route mode: turn-by-turn directions, filled in by showDirections() -->
   <section id="directions" aria-labelledby="directionsTitle" hidden>
@@ -847,10 +868,13 @@ function gapRows(pieces, minFt) {
   }
   return rows;
 }
-//what is wrong with a piece: a detour that saves too little weight for its length, and / or a rough ride
+//what is wrong with a piece: a detour that saves too little weight for its length, and / or one that is uncomfortable in traffic (`rough` in the code)
 //tol = % of extra distance accepted per 1% of weight saved. detours under GAP_MIN_LONGER are never flagged
 const GAP_MIN_LONGER = 0.10;
-const gapFlags = (g, tol, rough) => ({ detour: g.longer >= GAP_MIN_LONGER && g.longer > tol * g.saved, rough: g.perFt > rough });
+//the weights and the feet here are measured slightly differently (a plain class II street comes out at 1.93 to 2.08 pts per ft, not
+//exactly 2), so a ride only counts as rough when it is clearly over the limit
+const ROUGH_MARGIN = 1.05;
+const gapFlags = (g, tol, rough) => ({ detour: g.longer >= GAP_MIN_LONGER && g.longer > tol * g.saved, rough: g.perFt > rough * ROUGH_MARGIN });
 
 //what to build: class I lanes, on streets without a lane and in place of class II / III ones. replacing has its own, lower bar (`upgrade`
 //instead of `worth`): class II is already 2 pts per ft, so class I can never save more than 1 there.
@@ -1408,6 +1432,9 @@ function updateExpand() {
   expandTimer = setTimeout(() => { findGaps(); findBuilds(); }, EXPAND_WAIT);
 }
 function showExpandValues() {
+  const changed = [...document.querySelectorAll('#xpSettings input')].some(el => el.value !== el.defaultValue);
+  $('xpAdvanced').classList.toggle('changed', changed);   //so settings left changed are noticed while the window is closed
+  $('xpReset').disabled = !changed;
   $('xpTolOut').textContent = `${fmt(xp('xpTol'), 2)}%`;
   $('xpRoughOut').textContent = `${fmt(xp('xpRough'), 1)} pts per ft`;
   $('xpPieceOut').textContent = `${fmt(xp('xpPiece'), 2)} mi`;
@@ -1426,13 +1453,13 @@ function showGaps() {
   if (!gapData) return;
   const flags = g => gapFlags(g, xp('xpTol'), xp('xpRough')), bad = g => { const f = flags(g); return f.detour || f.rough; };
   $('gapRows').innerHTML = gapData.map((row, r) => `<div class="gap-row">` + row.map((g, k) => {
-    const f = flags(g), what = f.detour && f.rough ? 'long detour and rough ride' : f.detour ? 'long detour' : f.rough ? 'rough ride' : 'fine';
+    const f = flags(g), what = f.detour && f.rough ? 'long detour and uncomfortable in traffic' : f.detour ? 'long detour' : f.rough ? 'uncomfortable in traffic' : 'fine';
     return `<button type="button" data-row="${r}" data-k="${k}" aria-pressed="${gapPick === g}" aria-label="Piece ${g.part} of ${g.parts}: ${what}" class="${f.detour ? 'gap-detour' : ''} ${f.rough ? 'gap-rough' : ''}"></button>`;
   }).join('') + '</div>').join('');
   const all = gapData.flat(), count = all.filter(bad).length;
   if (gapPick) {
     const g = gapPick, f = flags(g), pct = x => `${fmt(x * 100)}%`;
-    $('gapInfo').innerHTML = `<b>${g.parts === 1 ? 'Whole route' : `Piece ${g.part} of ${g.parts}`}</b>, ${stepDist(g.ft)}, averaging ${fmt(g.perFt, 1)} pts per ft${f.rough ? ' <b>(rough)</b>' : ''}. ` +
+    $('gapInfo').innerHTML = `<b>${g.parts === 1 ? 'Whole route' : `Piece ${g.part} of ${g.parts}`}</b>, ${stepDist(g.ft)}, averaging ${fmt(g.perFt, 1)} pts per ft${f.rough ? ' <b>(uncomfortable in traffic)</b>' : ''}. ` +
       (g.longer < 0.005 ? 'It is already the shortest way.' : `<b>${pct(g.longer)} longer</b> than the shortest way, for <b>${pct(g.saved)} less weight</b>${f.detour ? ' <b>(long detour)</b>' : ''}.`);
   } else $('gapInfo').textContent = count ? `${count} of ${all.length} pieces flagged.` : 'Nothing flagged at these settings.';
   //on the map: the picked piece, or else the smallest flagged ones (a flagged piece with a flagged piece inside it is left to that one)
@@ -1457,7 +1484,7 @@ function findBuilds() {
   const max = xp('xpMax') >= +$('xpMax').max ? Infinity : xp('xpMax') * 5280, min = Math.min(xp('xpMin'), max);
   const plan = planBuilds(expandTrip.A, expandTrip.Z, { worth: xp('xpWorth'), upgrade: xp('xpUpgrade'), minFt: min, maxFt: max });
   if (!plan || !plan.projects.length) {
-    $('buildInfo').textContent = 'Nothing is worth building at these settings. Try asking each foot to save less, or allowing shorter projects.';
+    $('buildInfo').textContent = 'Nothing is worth building at these settings. In the advanced settings, try asking each foot to save less, or allowing shorter projects.';
     $('buildList').innerHTML = '';
     map.getSource('build').setData(EMPTY); map.getSource('buildRoute').setData(EMPTY);
     return;
@@ -1485,6 +1512,12 @@ $('expandToggle').addEventListener('click', () => {
   $('expandToggle').setAttribute('aria-expanded', open);
   updateExpand();
 });
+$('xpAdvanced').addEventListener('click', () => $('xpSettings').showModal());
+for (const id of ['xpClose', 'xpDone']) $(id).addEventListener('click', () => $('xpSettings').close());
+$('xpSettings').addEventListener('pointerdown', e => {   //pressing outside the window closes it too
+  const r = $('xpSettings').getBoundingClientRect();
+  if (e.target === $('xpSettings') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('xpSettings').close();
+});
 $('gapRows').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1497,7 +1530,7 @@ for (const id of ['xpTol', 'xpRough']) $(id).addEventListener('input', () => { s
 const later = fn => () => { showExpandValues(); if (!expandTrip) return; clearTimeout(expandTimer); expandTimer = setTimeout(() => { if (!gapData) findGaps(); fn(); }, EXPAND_WAIT); };
 $('xpPiece').addEventListener('input', later(() => { findGaps(); if (!buildMarkers.length) findBuilds(); }));
 for (const id of ['xpWorth', 'xpUpgrade', 'xpMin', 'xpMax']) $(id).addEventListener('input', later(findBuilds));
-$('xpReset').addEventListener('click', () => { for (const el of document.querySelectorAll('#expand input')) el.value = el.defaultValue; updateExpand(); });
+$('xpReset').addEventListener('click', () => { for (const el of document.querySelectorAll('#xpSettings input')) el.value = el.defaultValue; updateExpand(); });
 showExpandValues();
 
 //the hint at the top of the panel, by mode
