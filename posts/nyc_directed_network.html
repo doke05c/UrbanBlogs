@@ -70,6 +70,8 @@
   .route-total { display: flex; gap: 22px; font-size: 14px; color: #0a2472; line-height: 1.15; }
   .route-total b { font-size: 25px; font-variant-numeric: tabular-nums; }
   .route-note { margin: 3px 0 8px; }
+  #panel button.snap-switch { display: inline; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: #1a56c4; text-align: left;
+                              text-decoration: underline; white-space: normal; }
   /* turn-by-turn directions: right side of the map, left of the zoom buttons. on phones the script moves this into #panel,
      under the results */
   #directions { position: absolute; top: 16px; right: 52px; z-index: 1000; width: 270px; box-sizing: border-box; margin: 0;
@@ -478,6 +480,60 @@ function shortestPath(A, Z) {
   return { cost: best, pieces };
 }
 
+//level of each segment relative to the ground (0): above is positive, below negative. NO_LEVEL = made-up centerline of a
+//divided street (LION's generic/fake segments), which shouldn't win over a real street drawn in the same place
+const NO_LEVEL = 127;
+const LEVEL = new Int8Array(N_SEG);
+if (D.level) for (let i = 0; i < N_SEG; i++) LEVEL[i] = D.level[i] === '*' ? NO_LEVEL : D.level.charCodeAt(i) - 77;   //77 = 'M'
+
+//every street a point could mean. a viaduct and the street under it are often drawn on exactly the same line, so "nearest"
+//alone picks one of them by accident. returns snap() results, the default first: street level wins, then the nearest.
+//streets count as overlapping when they run within SAME_FT of the snapped spot AND of a spot PROBE_FT further along
+//(so a cross street, or the next street at a corner, doesn't count)
+const SAME_FT = 6, PROBE_FT = 15;
+const snapKey = s => D.name[s.seg] + '|' + LEVEL[s.seg];
+function snapOptions(lon, lat, skip) {
+  const base = snap(lon, lat, skip);
+  if (!base) return [];
+  const { x0, y0, CS, NX, NY, START, PI, PJ } = GRID, tol = SAME_FT / FT_PER_DEG_LAT;
+  const cum = segCum(base.seg), L = cum[cum.length - 1], probe = PROBE_FT / FT_PER_DEG_LAT, at = base.t * L, probes = [];
+  for (const d of [at - probe, at + probe]) {
+    if (d < -probe * 0.2 || d > L + probe * 0.2) continue;   //(a few feet short is fine)
+    const p = clipPath(base.seg, 0, Math.min(1, Math.max(1e-6, d / L)));
+    if (p) probes.push([p[p.length - 1][0] * COS_LAT, p[p.length - 1][1]]);
+  }
+  const spots = [[base.lon * COS_LAT, base.lat], ...probes];
+  //distance from each spot to every street near the snapped spot
+  const near = new Map(), seen = new Set();
+  const cell = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / CS)));
+  const [sx, sy] = spots[0];
+  for (let cy = cell(sy - tol, y0, NY); cy <= cell(sy + tol, y0, NY); cy++) for (let cx = cell(sx - tol, x0, NX); cx <= cell(sx + tol, x0, NX); cx++) {
+    const c = cy * NX + cx;
+    for (let e = START[c]; e < START[c + 1]; e++) if (!(skip && skip[PI[e]])) seen.add(PI[e]);
+  }
+  for (const i of seen) {
+    const best = spots.map(() => Infinity); let t = 0, qx = 0, qy = 0, run = 0;
+    for (let j = COFF[i] + 2; j < COFF[i + 1]; j += 2) {
+      const ax = XY[j - 2] * COS_LAT, ay = XY[j - 1], bx = XY[j] * COS_LAT, by = XY[j + 1], len = Math.hypot(bx - ax, by - ay);
+      spots.forEach(([px, py], k) => {
+        const u = len > 0 ? Math.min(1, Math.max(0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (len * len))) : 0;
+        const x = ax + u * (bx - ax), y = ay + u * (by - ay), d = Math.hypot(px - x, py - y);
+        if (d < best[k]) { best[k] = d; if (k === 0) { qx = x; qy = y; t = run + u * len; } }
+      });
+      run += len;
+    }
+    if (i !== base.seg && (best[0] > tol || !best.slice(1).some(d => d <= tol))) continue;
+    const s = i === base.seg ? base : { seg: i, t: run > 0 ? t / run : 0, lon: qx / COS_LAT, lat: qy,
+      distFt: Math.hypot(lon * COS_LAT - qx, lat - qy) * FT_PER_DEG_LAT };
+    const key = snapKey(s), old = near.get(key);
+    if (!old || s === base || (old !== base && s.distFt < old.distFt)) near.set(key, s);
+  }
+  let out = [...near.values()];
+  if (out.some(s => LEVEL[s.seg] !== NO_LEVEL)) out = out.filter(s => LEVEL[s.seg] !== NO_LEVEL);
+  const rank = s => Math.abs(LEVEL[s.seg]) + (IMPASSABLE[s.seg] ? 1000 : 0);
+  return out.sort((a, b) => rank(a) - rank(b) || (b === base) - (a === base) || a.distFt - b.distFt || a.seg - b.seg);
+}
+
 function mergeIntervals(iv) {
   const pairs = [];
   for (let j = 0; j < iv.length; j += 2) if (iv[j + 1] - iv[j] > 1e-9) pairs.push([iv[j], iv[j + 1]]);
@@ -637,11 +693,27 @@ function tipHtml(i) {
   return `<b>${esc(D.names[D.name[i]])}</b><br/>Class: ${esc(D.subs[D.sub[i]])}<br/>Flow: ${IMPASSABLE[i] ? 'No bikes (vehicle-only road)' : wf !== Infinity && wr !== Infinity ? 'Two-Way' : 'One-Way'}<br/>Weight (fwd / rev): ${w(wf)} / ${w(wr)}`;
 }
 
+//snap a placed point. pick = the street the reader switched to (a snapKey), kept while it is still one of the choices there
+function snapPoint(p, pick) {
+  const options = snapOptions(p.lng, p.lat, IMPASSABLE);   //only streets you can actually bike
+  return options.length ? { ...(options.find(s => snapKey(s) === pick) || options[0]), options } : null;
+}
+const besideText = (s, from) => {   //'above' / 'below' relative to another street at the same spot
+  const a = LEVEL[s.seg], b = LEVEL[from.seg];
+  return a === b || a === NO_LEVEL || b === NO_LEVEL ? '' : a > b ? ', above' : ', below';
+};
+//"switch to RIVERSIDE DRIVE, above" after a snapped street, when another one is drawn in the same place
+function switchLinks(point, sn) {
+  const others = sn.options.filter(s => snapKey(s) !== snapKey(sn));
+  return others.map(s => ` <button type="button" class="snap-switch" data-point="${point}" data-pick="${snapKey(s)}">switch to ${esc(D.names[D.name[s.seg]])}${besideText(s, sn)}</button>`).join('');
+}
+
 let ready = false, pin = null, marker = null, queued = false, dragging = false, hoverSeg = -1, hoverQueued = false, lastMouse = null;
 //one mode at a time: 'radius' (a pin and its weight radius) or 'nav' (a lowest-weight route from A to B).
 //armed: which route point the next map click places ('A', 'B' or null). only the Set start / Set end buttons arm it
 const NAV_BLUE = '#0a2472';
 let mode = 'radius', armed = null;
+const snapPick = { A: null, B: null, pin: null };   //street the reader switched each point to, if any (see snapPoint)
 const navPt = { A: null, B: null }, navMarker = { A: null, B: null };   //{lng, lat} and their draggable markers
 const budget = () => Math.max(0, parseFloat($('radiusNum').value) || 0);
 const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; update(); }); };
@@ -767,7 +839,7 @@ function update() {
   }
   const t0 = performance.now();
   const B = budget();
-  const sn = snap(pin.lng, pin.lat, IMPASSABLE);   //drop the pin on the nearest street you can actually bike
+  const sn = snapPoint(pin, snapPick.pin);
   if (!sn) return;
   const dist = dijkstra(sn, B);
   const lit = litSegments(dist, B, sn);
@@ -783,7 +855,7 @@ function update() {
 
   $('classes').innerHTML = classTable(miles, 'Total in radius');
   $('stats').innerHTML =
-    `Pin snapped <b>${fmt(sn.distFt)} ft</b> onto <b>${esc(D.names[D.name[sn.seg]])}</b> (${esc(D.subs[D.sub[sn.seg]])})<br>` +
+    `Pin snapped <b>${fmt(sn.distFt)} ft</b> onto <b>${esc(D.names[D.name[sn.seg]])}</b> (${esc(D.subs[D.sub[sn.seg]])})${switchLinks('pin', sn)}<br>` +
     `${fmt(lit.length)} street pieces lit, ${fmt(nodes)} intersections reached <span class="muted">(${fmt(performance.now() - t0)} ms)</span>`;
 }
 
@@ -794,13 +866,13 @@ function updateRoute() {
   for (const key of ['A', 'B']) {
     const p = navPt[key];
     if (!p) continue;
-    const sn = snaps[key] = snap(p.lng, p.lat, IMPASSABLE);
+    const sn = snaps[key] = snapPoint(p, snapPick[key]);
     if (!sn) continue;
     snapFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.lng, p.lat], [sn.lon, sn.lat]] } },
                       { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [sn.lon, sn.lat] } });
   }
   map.getSource('routeSnap').setData({ type: 'FeatureCollection', features: snapFeatures });
-  const where = key => `<b>${key}</b> snapped ${fmt(snaps[key].distFt)} ft onto <b>${esc(D.names[D.name[snaps[key].seg]])}</b>`;
+  const where = key => `<b>${key}</b> snapped ${fmt(snaps[key].distFt)} ft onto <b>${esc(D.names[D.name[snaps[key].seg]])}</b>${switchLinks(key, snaps[key])}`;
 
   if (!snaps.A || !snaps.B) {
     showDirections(null);
@@ -932,6 +1004,7 @@ function syncArmed() {
 
 function placeNav(key, ll) {
   navPt[key] = { lng: ll.lng, lat: ll.lat };
+  snapPick[key] = null;
   if (!navMarker[key]) {
     const el = document.createElement('div');
     el.className = 'nav-marker'; el.textContent = key;
@@ -972,11 +1045,11 @@ function onHover() {
   //  if (hoverSeg >= 0) setHover(-1);
   //  return;
   //}
-  const s = snap(lngLat.lng, lngLat.lat);
+  const [s, ...others] = snapOptions(lngLat.lng, lngLat.lat);
   const ftPerPx = 78271.517 * Math.cos(lngLat.lat * Math.PI / 180) / Math.pow(2, map.getZoom()) * 3.28084;   //MapLibre: 512px tiles
   if (!s || s.distFt > HOVER_PX * ftPerPx) { hideTip(); return; }
   const tip = $('tip');
-  tip.innerHTML = tipHtml(s.seg);
+  tip.innerHTML = tipHtml(s.seg) + (others.length ? `<br/>Also here: ${others.map(o => esc(D.names[D.name[o.seg]]) + besideText(o, s)).join('; ')}` : '');
   tip.style.display = 'block';
   tip.style.left = Math.min(point.x + 14, window.innerWidth - 260) + 'px';
   tip.style.top = (point.y + 14) + 'px';
@@ -988,6 +1061,7 @@ map.getCanvas().addEventListener('mouseleave', () => { lastMouse = null; hideTip
 
 function placePin(ll) {
   pin = { lng: ll.lng, lat: ll.lat };
+  snapPick.pin = null;
   if (!marker) {
     marker = new maplibregl.Marker({ draggable: true }).setLngLat(ll).addTo(map);
     const moved = () => { const p = marker.getLngLat(); pin = { lng: p.lng, lat: p.lat }; schedule(); };
@@ -1010,6 +1084,15 @@ map.on('click', e => {
 });
 $('navStart').addEventListener('click', () => arm('A'));
 $('navEnd').addEventListener('click', () => arm('B'));
+$('stats').addEventListener('click', e => {   //"switch to ..." next to a snapped street
+  const b = e.target.closest('.snap-switch');
+  if (!b) return;
+  const point = b.dataset.point;
+  snapPick[point] = b.dataset.pick;
+  update();
+  const again = $('stats').querySelector(`.snap-switch[data-point="${point}"]`);   //update() redrew the link; keep keyboard focus on it
+  if (again) again.focus({ preventScroll: true });
+});
 $('radiusMode').addEventListener('click', () => setMode('radius'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { armed = null; syncArmed(); } });
 
