@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# stop on the first error, so a failed pull or build never gets committed and pushed
+set -Eeuo pipefail
+trap 'echo "Update FAILED at line $LINENO (exit $?): $BASH_COMMAND -- $(date)"' ERR
+
 echo "Update call started: $(date)" >> /home/doke30/urban_blogs/UrbanBlogs/run_updates.log
 
 echo "Running data and graphics updates.."
@@ -30,5 +34,8 @@ echo "Running build version of site"
 npm run build
 
 git add "src/*"
-git commit -m "routine update"
+# "nothing to commit" is not an error, so only commit when something is staged
+if ! git diff --cached --quiet; then
+    git commit -m "routine update"
+fi
 git push
