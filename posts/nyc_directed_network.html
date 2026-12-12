@@ -40,6 +40,18 @@ title: Bike Network Router
   #navbar button { flex: none; white-space: nowrap; }
   #navbar button:disabled { opacity: 0.5; cursor: default; }
   #navbar button[aria-pressed="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
+  /* A and B: the button to place the point on the map, and beside it the box to type an address or intersection instead */
+  .nav-point { display: flex; align-items: center; gap: 4px; flex: 0 1 340px; min-width: 0; margin: 0 6px 0 0; padding: 0; }
+  #navbar input { flex: 1 1 auto; width: 60px; min-width: 0; box-sizing: border-box; height: 28px; margin: 0; padding: 3px 7px; font: inherit; font-size: 12px;
+                  color: #222; background: #fff; border: 1px solid #b8c2d8; border-radius: 4px; }
+  #searchPop { position: absolute; top: calc(100% + 4px); left: 16px; width: 300px; max-height: 50vh; overflow-y: auto; box-sizing: border-box; background: #fff; color: #222;
+               padding: 9px 11px; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.3); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  #searchPop[hidden] { display: none; }
+  #searchPop .muted { color: #666; }
+  #navbar #searchPop .found-hit { display: block; width: 100%; padding: 6px 0; border: 0; border-top: 1px solid #e4e7ee; border-radius: 0; background: none;
+                                  color: #1a56c4; text-align: left; white-space: normal; }
+  #searchPop .found-title { margin-bottom: 5px; }
+  @media (max-width: 1050px) { #navbar .nav-title, #navbar .swap-word { display: none; } }
   #navStatus { font-size: 12px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* A / B route markers on the map, and the matching badges on the bar buttons */
   .nav-badge, .nav-marker { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
@@ -65,6 +77,7 @@ title: Bike Network Router
   #panel .sw { display: inline-block; width: 14px; height: 4px; margin-right: 6px; border-radius: 1px; vertical-align: middle; }
   #classes table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   #classes td { padding: 1px 0; }
+  #classes td.share { width: 1%; padding-left: 5px; text-align: left; white-space: nowrap; }   /* left: keeps the | bars in one line, evenly spaced */
   #tip { position: absolute; display: none; z-index: 1100; pointer-events: none; background: #fff; color: #000; font-size: 12px; line-height: 1.4;
          padding: 6px 8px; border-radius: 4px; box-shadow: 0 1px 6px rgba(0,0,0,0.35); }
   #stats { margin-top: 8px; padding-top: 8px; border-top: 1px solid #ddd; min-height: 16px; }
@@ -154,9 +167,18 @@ title: Bike Network Router
     /* the blog's styles.css makes every range input an absolutely positioned 2px line (for a date slider elsewhere);
        put it back in the flow here, keeping the thin line, with room above and below for its 24px thumb */
     #panel input[type=range] { position: relative; width: 100%; height: 2px; margin: 14px 0; }
-    #map-legend { top: 92px; bottom: auto; left: 8px; }   /* under the top bar (40) and the route bar (44) */
-    #navbar { padding: 0 10px; gap: 6px; }
-    #navbar .nav-title { display: none; }
+    #map-legend { top: 136px; bottom: auto; left: 8px; }   /* under the top bar (40) and the route bar (88) */
+    /* the route bar is two rows here: A above B, with the switch button beside both */
+    #navbar { height: 88px; padding: 6px 10px; display: grid; grid-template: 1fr 1fr / minmax(0, 1fr) auto; gap: 6px; }
+    #navbar .nav-point { margin: 0; gap: 6px; grid-column: 1; }
+    #navbar .nav-point button { height: 34px; }
+    #navbar #navStart, #navbar #navEnd { width: 94px; }
+    #navbar input { font-size: 16px; height: 34px; }   /* (same iOS zoom) */
+    #navSwap { grid-column: 2; grid-row: 1 / 3; align-self: stretch; }
+    #navStatus { display: none; }   /* the hint in the panel says the same */
+    #searchPop { left: 10px !important; right: 10px; width: auto; }
+    #navbar #searchPop .found-hit { padding: 10px 0; }
+    #stage { top: 128px; }
   }
   /* short landscape screens: the panel keeps floating on the left, so the legend moves bottom-right */
   @media (max-height: 520px) and (min-width: 641px) {
@@ -173,10 +195,20 @@ title: Bike Network Router
 <div id="topbar"><b><a href="/index">&larr; Back to Blog Homepage</a></b></div>
 <div id="navbar">
   <b class="nav-title">Route</b>
-  <button type="button" id="navStart" aria-pressed="false" disabled><span class="nav-badge">A</span>Set start</button>
-  <button type="button" id="navEnd" aria-pressed="false" disabled><span class="nav-badge">B</span>Set end</button>
-  <button type="button" id="navSwap" aria-label="Switch A and B" title="Switch A and B" disabled>&#8644; Switch</button>
+  <form id="searchFormA" class="nav-point">
+    <button type="button" id="navStart" aria-pressed="false" disabled><span class="nav-badge">A</span>Set start</button>
+    <input type="text" id="searchA" aria-label="Start: address or intersection" placeholder="Address or intersection" autocomplete="off" maxlength="200" enterkeyhint="search" disabled>
+    <button type="submit" aria-label="Find the start" disabled>Find</button>
+  </form>
+  <form id="searchFormB" class="nav-point">
+    <button type="button" id="navEnd" aria-pressed="false" disabled><span class="nav-badge">B</span>Set end</button>
+    <input type="text" id="searchB" aria-label="End: address or intersection" placeholder="Address or intersection" autocomplete="off" maxlength="200" enterkeyhint="search" disabled>
+    <button type="submit" aria-label="Find the end" disabled>Find</button>
+  </form>
+  <button type="button" id="navSwap" aria-label="Switch A and B" title="Switch A and B" disabled>&#8644;<span class="swap-word"> Switch</span></button>
   <span id="navStatus"></span>
+  <!-- address search: tips, problems and other matches, under the box they belong to (see showFound) -->
+  <div id="searchPop" role="status" hidden></div>
 </div>
 
 <div id="stage">
@@ -450,24 +482,29 @@ function dijkstra(start, B) {
 //returns null when no bikeable route exists, else { cost, pieces } where pieces are [{ i, a, b, rev }] in travel order:
 //the stretch a..b (fractions along segment i, 0 = NodeIDFrom end) ridden forward (rev false) or against the drawing direction
 const PREV = new Int32Array(N_NODE);   //arc used to reach each node; -1 / -2 = straight off the start segment forward / reversed
+const CORNER_FT = 1;
 function shortestPath(A, Z, wf = WF, wr = WR) {
   const dist = new Float64Array(N_NODE).fill(Infinity);
   const h = new MinHeap();
   const relax = (n, d, arc) => { if (d < dist[n]) { dist[n] = d; PREV[n] = arc; h.push(d, n); } };
   const s = A.seg, e = Z.seg;
+  //cost of the part of segment i between a point and one of its ends. a point right on a corner (as the intersection search
+  //places them) is already at that end, even if the street is one-way the other way: otherwise it would have to ride a block first
+  const toEnd = (i, part, w) => w !== Infinity ? part * w : part * SEG_LEN[i] * FT_PER_DEG_LAT < CORNER_FT ? 0 : Infinity;
+  const enterNF = toEnd(e, Z.t, wf[e]), enterNT = toEnd(e, 1 - Z.t, wr[e]);
   let best = Infinity, finish = null;   //finish: 'direct' (along the shared segment), 'fwd' (onto e at NF), 'rev' (onto e at NT)
   if (s === e) {   //both points on one segment: riding straight along it is a candidate too
     if (Z.t >= A.t && wf[s] !== Infinity) { best = (Z.t - A.t) * wf[s]; finish = 'direct'; }
     if (Z.t <= A.t && wr[s] !== Infinity && (A.t - Z.t) * wr[s] < best) { best = (A.t - Z.t) * wr[s]; finish = 'direct'; }
   }
-  if (wf[s] !== Infinity) relax(NT[s], (1 - A.t) * wf[s], -1);   //leave the start segment out its far end
-  if (wr[s] !== Infinity) relax(NF[s], A.t * wr[s], -2);         //...or out its near end
+  relax(NT[s], toEnd(s, 1 - A.t, wf[s]), -1);   //leave the start segment out its far end
+  relax(NF[s], toEnd(s, A.t, wr[s]), -2);         //...or out its near end
   while (h.size) {
     const u = h.pop(), d = h.topKey;
     if (d > dist[u]) continue;
     if (d >= best) break;   //every node still queued is at least this far, so no cheaper finish is left
-    if (u === NF[e] && wf[e] !== Infinity && d + Z.t * wf[e] < best) { best = d + Z.t * wf[e]; finish = 'fwd'; }
-    if (u === NT[e] && wr[e] !== Infinity && d + (1 - Z.t) * wr[e] < best) { best = d + (1 - Z.t) * wr[e]; finish = 'rev'; }
+    if (u === NF[e] && d + enterNF < best) { best = d + enterNF; finish = 'fwd'; }
+    if (u === NT[e] && d + enterNT < best) { best = d + enterNT; finish = 'rev'; }
     for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {
       const arc = ARCS[a], i = arc >> 1, rev = arc & 1;
       const w = rev ? wr[i] : wf[i];
@@ -487,7 +524,7 @@ function shortestPath(A, Z, wf = WF, wr = WR) {
   }
   pieces.push(PREV[n] === -1 ? { i: s, a: A.t, b: 1, rev: false } : { i: s, a: 0, b: A.t, rev: true });
   pieces.reverse();
-  return { cost: best, pieces };
+  return { cost: best, pieces: pieces.filter(p => (p.rev ? wr : wf)[p.i] !== Infinity) };   //(a corner point's own street may not be ridden at all)
 }
 
 //level of each segment relative to the ground (0): above is positive, below negative. NO_LEVEL = made-up centerline of a
@@ -698,6 +735,107 @@ function routeSteps(pieces) {
              turn: prev ? turnAt(prev.from, prev.to, s.from, s.to) : null, heading: heading(s.from, Math.min(s.to, s.from + TURN_LOOK_FT)) };
   });
 }
+
+//---- intersection search: "Bedford Ave & N 7 St", looked up in the network itself (nothing is sent anywhere) ----
+const BORO_NAMES = ['', 'Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'Staten Island'];
+const boroOf = i => D.boro ? +D.boro[i] : 0;
+//street names as typed and as LION spells them, reduced to the same words: '42nd St.' and '42 STREET' both become 42 STREET
+const TYPE_WORDS = { AVE: 'AVENUE', AV: 'AVENUE', BLVD: 'BOULEVARD', BL: 'BOULEVARD', RD: 'ROAD', DR: 'DRIVE', PL: 'PLACE', PKWY: 'PARKWAY', PKY: 'PARKWAY',
+  PY: 'PARKWAY', LN: 'LANE', CT: 'COURT', TER: 'TERRACE', TERR: 'TERRACE', SQ: 'SQUARE', HWY: 'HIGHWAY', EXPY: 'EXPRESSWAY', EXPWY: 'EXPRESSWAY',
+  TPKE: 'TURNPIKE', CIR: 'CIRCLE', PLZ: 'PLAZA', BR: 'BRIDGE', BRDG: 'BRIDGE', PTH: 'PATH', SAINT: 'ST', FORT: 'FT', MOUNT: 'MT', CONCOURSE: 'CONCOURSE',
+  FIRST: '1', SECOND: '2', THIRD: '3', FOURTH: '4', FIFTH: '5', SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9', TENTH: '10', ELEVENTH: '11', TWELFTH: '12' };
+const DIR_WORDS = { N: 'NORTH', S: 'SOUTH', E: 'EAST', W: 'WEST' };
+const DIRS = new Set(Object.values(DIR_WORDS));
+function streetWords(text) {
+  const w = text.toUpperCase().replace(/['.’]/g, '').replace(/[^A-Z0-9-]+/g, ' ').trim().split(' ').filter(x => x && x !== 'JR');
+  return w.map((x, j) => {
+    const num = x.match(/^(\d+)(ST|ND|RD|TH)$/);
+    if (num) return num[1];
+    if (x === 'ST') return j === 0 ? 'ST' : 'STREET';   //St Marks Pl, but 42 St
+    //E 10 St, Park Ave S; but not Avenue S
+    if (DIR_WORDS[x] && w.length > 1 && (j === 0 || (j === w.length - 1 && j > 1))) return DIR_WORDS[x];
+    return TYPE_WORDS[x] || x;
+  });
+}
+//streets that go by two names, where LION may only have one of them
+const STREET_ALIASES = {};
+for (const [a, b] of [['6 AVENUE', 'AVENUE OF THE AMERICAS'], ['MALCOLM X BOULEVARD', 'LENOX AVENUE'],
+  ['7 AVENUE', 'ADAM CLAYTON POWELL BOULEVARD'], ['8 AVENUE', 'FREDERICK DOUGLASS BOULEVARD']]) { STREET_ALIASES[a] = b; STREET_ALIASES[b] = a; }
+let nameWords = null;   //words of every street name, made on the first search
+//street name ids that fit what was typed, and how well: 0 = the name itself (with or without East/West...), 1 = only the start of it
+function matchStreets(text) {
+  nameWords = nameWords || D.names.map(n => streetWords(n));
+  const typed = streetWords(text), out = new Map();
+  if (!typed.length) return out;
+  const asked = [typed.join(' ')];
+  if (STREET_ALIASES[asked[0]]) asked.push(STREET_ALIASES[asked[0]]);
+  nameWords.forEach((w, k) => {
+    const forms = [w.join(' ')];
+    if (w.length > 1 && DIRS.has(w[0])) forms.push(w.slice(1).join(' '));
+    if (forms.some(f => asked.includes(f))) out.set(k, 0);
+    else if (forms.some(f => asked.some(q => f.startsWith(q + ' ')))) out.set(k, 1);
+  });
+  return out;
+}
+//takes the borough (and "New York, NY 10001") off the end of what was typed. full names and the usual short ones, in any case
+const BORO_WORDS = ['', 'manhattan|manh|mnh|mn', '(?:the\\s+)?(?:bronx|bx)', 'brooklyn|bklyn|bkln|bkn|bk', 'queens|qns|qn', 'staten\\s+(?:island|is|isl)|s\\.?i'];
+const BORO_END = new RegExp('[\\s,]+(?:' + BORO_WORDS.slice(1).map(w => `(${w})`).join('|') + '|new\\s+york(?:\\s+city)?|nyc|ny|usa|\\d{5})\\.?$', 'i');
+function splitBoro(text) {
+  let t = text.trim(), boro = 0;
+  for (let m; (m = t.match(BORO_END));) {
+    for (let b = 1; b <= 5; b++) if (m[b]) boro = b;
+    t = t.slice(0, m.index);
+  }
+  return { text: t.replace(/[\s,]+$/, ''), boro };
+}
+//the same search with a short borough name spelled out, for OpenStreetMap: '85 Clinton St, bk' -> '85 Clinton St, Brooklyn, New York'
+function spellOutBoro(query) {
+  const { text, boro } = splitBoro(query);
+  return boro && text && !query.toLowerCase().replace(/\s+/g, ' ').includes(BORO_NAMES[boro].toLowerCase()) ? `${text}, ${BORO_NAMES[boro]}, New York` : query;
+}
+//returns null when the text isn't two streets (so it's an address or a place), otherwise the places where they meet,
+//best first: [{lng, lat, names: [nameA, nameB], boro}], empty when they never do
+const SAME_CORNER_FT = 400;   //a divided street crosses another one twice; that's still one intersection
+function findIntersections(query) {
+  const { text, boro } = splitBoro(query);
+  const parts = text.split(/\s*[&@+\/]\s*|\s+(?:and|at|(?<!malcolm\s+)x)\s+/i).filter(Boolean);
+  if (parts.length !== 2) return null;
+  const [A, B] = parts.map(matchStreets);
+  if (!A.size || !B.size) return null;
+  //by position, not node id: where one street passes over the other the node is split in two, but people still call it a corner
+  const spots = new Map();
+  for (let i = 0; i < N_SEG; i++) {
+    const k = D.name[i], a = A.get(k), b = B.get(k);
+    if ((a === undefined && b === undefined) || (boro && boroOf(i) !== boro)) continue;
+    for (const s of [COFF[i], COFF[i + 1] - 2]) {
+      const key = XY[s] + ',' + XY[s + 1];
+      let p = spots.get(key);
+      if (!p) spots.set(key, p = { lng: XY[s], lat: XY[s + 1], a: [], b: [], boro: boroOf(i) });
+      if (a !== undefined) p.a.push([a, k, IMPASSABLE[i]]);
+      if (b !== undefined) p.b.push([b, k, IMPASSABLE[i]]);
+    }
+  }
+  const hits = [];
+  for (const p of spots.values()) {
+    let best = null;
+    for (const [ra, ka, xa] of p.a) for (const [rb, kb, xb] of p.b) {
+      if (ka === kb) continue;
+      const rank = (ra + rb) * 10 + xa + xb;   //full names before partial ones, bikeable streets before highways
+      const extra = nameWords[ka].length + nameWords[kb].length;   //Broadway before West Broadway
+      if (!best || rank < best.rank || (rank === best.rank && extra < best.extra)) best = { rank, extra, names: [ka, kb] };
+    }
+    if (best) hits.push({ lng: p.lng, lat: p.lat, boro: p.boro, ...best });
+  }
+  if (!hits.length) {   //two real streets that don't cross, or just something with an '&' in it, like Barnes & Noble
+    const real = m => [...m.values()].includes(0);
+    return real(A) && real(B) ? [] : null;
+  }
+  const top = Math.min(...hits.map(h => Math.floor(h.rank / 10)));
+  const out = [];
+  for (const h of hits.filter(h => Math.floor(h.rank / 10) === top).sort((x, y) => x.rank - y.rank || (x.boro || 9) - (y.boro || 9) || x.extra - y.extra))
+    if (!out.some(o => Math.hypot((o.lng - h.lng) * COS_LAT, o.lat - h.lat) * FT_PER_DEG_LAT < SAME_CORNER_FT)) out.push(h);
+  return out;
+}
 // ==== CORE END ====
 
 
@@ -824,6 +962,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
 
   ready = true;
   $('navStart').disabled = $('navEnd').disabled = false;
+  for (const el of document.querySelectorAll('.nav-point input, .nav-point [type=submit]')) el.disabled = false;
   showHint();
   update();
 });
@@ -860,7 +999,8 @@ map.on('sourcedata', litSettled); map.on('sourcedataabort', litSettled); map.on(
 
 //per-class mileage table (fixed order, thickest class first, so rows stay put between updates). used by both modes
 const MERGE = { 'Combo II + I': 'Combo I + II', 'Combo III + I': 'Combo I + III', 'Combo III + II': 'Combo II + III' };
-function classTable(miles, totalLabel) {
+//showShare: also give each class's share of the total, as '11.98 mi | 88%' (route mode)
+function classTable(miles, totalLabel, showShare) {
   const groups = new Map();   //label -> { color, miles }, kept in thickest-class-first order
   for (const k of [...CLASS_ORDER].reverse()) {
     const name = MERGE[D.subs[k]] || D.subs[k];
@@ -869,8 +1009,13 @@ function classTable(miles, totalLabel) {
     groups.set(name, g);
   }
   let total = 0; for (const m of miles) total += m;
-  const rows = [...groups].map(([name, g]) => `<tr style="opacity:${g.miles > 0.005 ? 1 : 0.4}"><td><span class="sw" style="background:${rgbStr(g.color)}"></span>${esc(name)}</td><td style="text-align:right">${fmt(g.miles, 2)} mi</td></tr>`).join('');
-  return `<table>${rows}<tr style="border-top:1px solid #ddd"><td><b>${esc(totalLabel)}</b></td><td style="text-align:right"><b>${fmt(total, 2)} mi</b></td></tr></table>`;
+  const share = mi => {
+    if (!showShare) return '';
+    const pct = total > 0 ? mi / total * 100 : 0;
+    return `<td class="share">| <b>${pct > 0 && pct < 0.5 ? '&lt;1' : fmt(pct)}%</b></td>`;
+  };
+  const rows = [...groups].map(([name, g]) => `<tr style="opacity:${g.miles > 0.005 ? 1 : 0.4}"><td><span class="sw" style="background:${rgbStr(g.color)}"></span>${esc(name)}</td><td style="text-align:right;white-space:nowrap">${fmt(g.miles, 2)} mi</td>${share(g.miles)}</tr>`).join('');
+  return `<table>${rows}<tr style="border-top:1px solid #ddd"><td><b>${esc(totalLabel)}</b></td><td style="text-align:right"><b>${fmt(total, 2)} mi</b></td>${showShare ? '<td></td>' : ''}</tr></table>`;
 }
 const pieceMiles = (i, a, b) => (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT / 5280;
 
@@ -961,7 +1106,7 @@ function updateRoute() {
     features: byClass.map((coords, k) => ({ type: 'Feature', properties: { k }, geometry: { type: 'MultiLineString', coordinates: coords } })).filter(f => f.geometry.coordinates.length) });
   let totalMi = 0; for (const m of miles) totalMi += m;
   const avg = totalMi > 0 ? r.cost / (totalMi * 5280) : 0;   //weight per foot: 1 = all protected lanes, 8 = all mixed traffic
-  $('classes').innerHTML = classTable(miles, 'Total route');
+  $('classes').innerHTML = classTable(miles, 'Total route', true);
   $('stats').innerHTML = `<div class="route-total"><div><b>${fmt(totalMi, 2)}</b> mi</div><div><b>${fmt(r.cost)}</b> pts</div></div>` +
     `<div class="route-note">Lowest-weight route, avg &times;${fmt(avg, 2)} per ft</div>` +
     compareShortest(snaps, totalMi * 5280, r.cost) +
@@ -992,7 +1137,9 @@ function showDirections(pieces) {
   const row = (icon, text, info) => `<li>${icon}<div><div>${text}</div>${info ? `<div class="step-info">${info}</div>` : ''}</div></li>`;
   const badge = k => `<span class="nav-badge">${k}</span>`;
   const arrow = deg => `<svg class="step-icon" viewBox="0 0 20 20" aria-hidden="true"><path transform="rotate(${deg} 10 10)" d="M10 17V4M5 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const steps = routeSteps(pieces);
+  //a point placed right at a corner may sit on the cross street, which would add a turn of no length there
+  const real = pieces.filter(p => (p.b - p.a) * SEG_LEN[p.i] * FT_PER_DEG_LAT >= 3);
+  const steps = routeSteps(real.length ? real : pieces);
   const rows = steps.map(s => {
     const name = `<b>${esc(streetName(s.name))}</b>`, cls = MERGE[D.subs[s.sub]] || D.subs[s.sub];
     const info = `${stepDist(s.ft)}<span class="sw" style="background:${rgbStr(D.sub_colors[s.sub])}"></span>${s.mixed ? 'mostly ' : ''}${esc(cls)}`;
@@ -1022,9 +1169,9 @@ function showHint() {
   $('navSwap').disabled = !navPt.A && !navPt.B;
   $('hint').innerHTML = mode === 'radius'
     ? (pin ? 'Drag the pin, or click somewhere else, to move it. Or press <b>Set start</b> in the route bar above to plan a route.'
-           : '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it. To plan a route instead, press <b>Set start</b> in the route bar above.')
-    : armed ? `<b>Click the map to place ${armed === 'A' ? 'the start (A)' : 'the end (B)'}.</b> Press Esc to cancel.`
-    : '<b>Route mode.</b> Press <b>Set start</b> or <b>Set end</b> in the route bar above, then click the map. Drag A or B to adjust. <b>Weight radius mode</b> goes back to the radius.';
+           : '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it. To plan a route instead, press <b>Set start</b> or type an address in the route bar above.')
+    : armed ? `<b>Click the map to place ${armed === 'A' ? 'the start (A)' : 'the end (B)'}</b>, or type it in the bar above. Press Esc to cancel.`
+    : '<b>Route mode.</b> Press <b>Set start</b> or <b>Set end</b> in the route bar above, then click the map. Or type an address or intersection there. Drag A or B to adjust. <b>Weight radius mode</b> goes back to the radius.';
   $('navStatus').textContent = mode !== 'nav' ? '' : armed ? `Click the map to place ${armed}` : navPt.A && navPt.B ? '' : 'Pick a point to place';
 }
 
@@ -1037,7 +1184,7 @@ function setMode(m) {
     marker = null; pin = null;
     drawLit(null); map.getSource('snap').setData(EMPTY);
   } else {
-    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; }
+    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; clearSearch(key); }
     armed = null;
     clearRoute(); map.getSource('routeSnap').setData(EMPTY);
   }
@@ -1064,7 +1211,8 @@ function syncArmed() {
   showHint();
 }
 
-function placeNav(key, ll) {
+function placeNav(key, ll, keepSearch) {   //keepSearch: the point comes from the address search, so leave its text there
+  if (!keepSearch) clearSearch(key);
   navPt[key] = { lng: ll.lng, lat: ll.lat };
   snapPick[key] = null;
   if (!navMarker[key]) {
@@ -1072,7 +1220,7 @@ function placeNav(key, ll) {
     el.className = 'nav-marker'; el.textContent = key;
     const m = navMarker[key] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(ll).addTo(map);
     const moved = () => { const p = m.getLngLat(); navPt[key] = { lng: p.lng, lat: p.lat }; schedule(); };
-    m.on('dragstart', () => { dragging = true; hideTip(); });
+    m.on('dragstart', () => { dragging = true; hideTip(); clearSearch(key); });
     m.on('drag', moved); m.on('dragend', () => { dragging = false; moved(); });
   } else navMarker[key].setLngLat(ll);
   showHint();
@@ -1083,12 +1231,128 @@ function placeNav(key, ll) {
 function swapNav() {
   const swap = o => { [o.A, o.B] = [o.B, o.A]; };
   swap(navPt); swap(snapPick);
+  const typed = { A: searchInput('B').value, B: searchInput('A').value };   //the searched text moves along with its point
   const at = { ...navPt }, picks = { ...snapPick };
+  clearSearch('A'); clearSearch('B');
   for (const key of ['A', 'B']) {
-    if (at[key]) { placeNav(key, at[key]); snapPick[key] = picks[key]; }   //(placeNav clears the pick)
+    searchInput(key).value = typed[key];
+    if (at[key]) { placeNav(key, at[key], true); snapPick[key] = picks[key]; }   //(placeNav clears the pick)
     else { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; }
   }
 }
+
+//---- address search for A and B (route mode). intersections are found in the network above; anything else (addresses, places)
+//goes to OpenStreetMap's Nominatim. its rules: no search-as-you-type and at most one request a second, so it only runs when
+//the reader submits, waits its turn, and remembers answers (https://operations.osmfoundation.org/policies/nominatim/)
+const GEO_URL = 'https://nominatim.openstreetmap.org/search', GEO_GAP_MS = 1100, GEO_TIMEOUT_MS = 12000;
+const GEO_MAX_FT = 2000;   //farther than this from any street we have = outside the map (New Jersey, Westchester, the water)
+const MAX_MATCHES = 5;
+const geoCache = new Map();
+let geoNext = 0;   //earliest time the next request may go out
+const searchRun = { A: 0, B: 0 };   //goes up with every search or move of a point, so a late answer is dropped
+const searchHits = { A: [], B: [] };
+const searchInput = key => $('search' + key);
+
+async function geocode(query) {
+  const id = query.toLowerCase().replace(/\s+/g, ' ');
+  if (geoCache.has(id)) return geoCache.get(id);
+  const wait = Math.max(0, geoNext - Date.now());
+  geoNext = Date.now() + wait + GEO_GAP_MS;
+  if (wait) await new Promise(r => setTimeout(r, wait));
+  const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: 10, countrycodes: 'us', viewbox: '-74.27,40.93,-73.68,40.48', bounded: 1,
+    addressdetails: 1, 'accept-language': 'en' });
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), GEO_TIMEOUT_MS);
+  let rows;
+  try {
+    const res = await fetch(`${GEO_URL}?${params}`, { signal: stop.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    rows = await res.json();
+  } finally { clearTimeout(timer); }
+  const out = [];
+  let outside = false;
+  for (const r of rows) {
+    const lng = +r.lon, lat = +r.lat, sn = snap(lng, lat, IMPASSABLE);
+    if (!sn || sn.distFt > GEO_MAX_FT) { outside = true; continue; }
+    if (out.some(o => Math.hypot((o.lng - lng) * COS_LAT, o.lat - lat) * FT_PER_DEG_LAT < 150)) continue;   //several listings in one building
+    const a = r.address || {}, street = [a.house_number, a.road].filter(Boolean).join(' ');
+    const area = a.borough || a.suburb || a.city_district || a.city || a.town || '', hood = a.neighbourhood || a.quarter || '';
+    const label = [...new Set([r.name, street, hood, area].filter(Boolean))].join(', ') || r.display_name;
+    if (!out.some(o => o.label === label)) out.push({ lng, lat, label });   //(a long street or plaza comes back in several pieces)
+  }
+  const found = { hits: out.slice(0, MAX_MATCHES), outside };
+  geoCache.set(id, found);
+  return found;
+}
+
+//the box under the route bar. one for both points: popFor is the one it is about now
+const GEO_NOTE = `<div class="muted">Type an address, place or intersection (Broadway &amp; W 42 St) and press Enter. Addresses are sent to <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap's search</a>.</div>`;
+let popFor = null;
+function showFound(key, html) {
+  const pop = $('searchPop');
+  if (!html && popFor !== key) return;   //it is showing something about the other point
+  popFor = html ? key : null;
+  pop.innerHTML = html; pop.hidden = !html;
+  if (html) pop.style.left = Math.max(8, Math.min(searchInput(key).getBoundingClientRect().left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+}
+//forget what was searched for a point: it was cleared, or moved by hand
+function clearSearch(key, keepText) {
+  searchRun[key]++;
+  searchHits[key] = [];
+  if (!keepText) searchInput(key).value = '';
+  showFound(key, '');
+}
+function useHit(key, n, offerOthers) {
+  const hits = searchHits[key], h = hits[n];
+  setMode('nav');
+  if (armed === key) { armed = null; syncArmed(); }
+  placeNav(key, h, true);
+  searchInput(key).value = h.label;   //what was found, so it's clear which one this is
+  showFound(key, offerOthers && hits.length > 1 ? `<div class="found-title">Using <b>${esc(h.label)}</b>. Or did you mean:</div>` + hits.map((o, j) => j === n ? '' :
+    `<button type="button" class="found-hit" data-hit="${j}">${esc(o.label)}</button>`).join('') : '');
+  //show the point, or both points once there are two. leave room for the panel and the directions, which cover the map's sides
+  const other = navPt[key === 'A' ? 'B' : 'A'];
+  if (!other) { map.easeTo({ center: [h.lng, h.lat], zoom: Math.max(map.getZoom(), 14.5) }); return; }
+  const box = map.getContainer(), wide = !phone.matches && box.clientWidth > 900;
+  const padding = wide ? { top: 130, bottom: 60, left: 330, right: 350 } : { top: 110, bottom: 45, left: 45, right: 55 };
+  map.fitBounds(new maplibregl.LngLatBounds([h.lng, h.lat], [h.lng, h.lat]).extend([other.lng, other.lat]), { padding, maxZoom: 16 });
+}
+async function runSearch(key) {
+  const query = searchInput(key).value.trim();
+  if (!query) { searchInput(key).focus(); return; }
+  const same = searchHits[key].findIndex(h => h.label === query);   //already found: just go back to it
+  if (same >= 0) { useHit(key, same); return; }
+  clearSearch(key, true);
+  const run = searchRun[key];
+  let hits, problem = 'Nothing found in New York City. Try adding the borough, or click the map instead.';
+  const corners = findIntersections(query);
+  if (corners) {
+    hits = corners.slice(0, MAX_MATCHES).map(c => ({ lng: c.lng, lat: c.lat,
+      label: c.names.map(streetName).join(' & ') + (c.boro ? ', ' + BORO_NAMES[c.boro] : '') }));
+    problem = "Those two streets don't meet on this map. Check the spelling, or click the map instead.";
+  } else {
+    showFound(key, 'Searching...');
+    try {
+      const found = await geocode(spellOutBoro(query));
+      hits = found.hits;
+      if (!hits.length && found.outside) problem = 'That place is outside the area this map covers.';
+    } catch (e) {
+      console.warn('address search:', e);
+      hits = []; problem = "The address search isn't answering right now. Try again in a moment, or click the map instead.";
+    }
+    if (run !== searchRun[key]) return;   //the point was moved, cleared or searched again meanwhile
+  }
+  searchHits[key] = hits;
+  if (hits.length) useHit(key, 0, true); else showFound(key, esc(problem) + (navPt[key] ? ` ${key} stays where it was.` : ''));
+}
+for (const key of ['A', 'B']) {
+  $('searchForm' + key).addEventListener('submit', e => { e.preventDefault(); runSearch(key); });
+  searchInput(key).addEventListener('focus', () => { if (!searchInput(key).value) showFound(key, GEO_NOTE); else if (popFor !== key) hideFound(); });
+}
+const hideFound = () => { if (popFor) showFound(popFor, ''); };
+$('searchPop').addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (b) useHit(popFor, +b.dataset.hit); });
+//a click or Tab anywhere else puts the box away
+for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, e => { if (!e.target.closest('#searchPop, .nav-point')) hideFound(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideFound(); });
 
 //hover: find the street nearest the cursor ourselves (same snap() as the pin), so thin lines are easy to hit
 const HOVER_PX = 8;
@@ -1181,7 +1445,7 @@ $('radiusRange').addEventListener('input', () => { $('radiusNum').value = $('rad
 
 $('clear').addEventListener('click', () => {
   if (mode === 'nav') {   //route mode: remove A and B (stays in route mode)
-    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; }
+    for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; clearSearch(key); }
   } else { if (marker) marker.remove(); marker = null; pin = null; }
   showHint();
   schedule();
