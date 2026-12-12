@@ -663,7 +663,7 @@ const SHORT_MAX_EXTRA = 0.10;
 //walkways of bridges that have their own bike path right beside them. the shortest route counts these at their full weight
 //(2.5 per ft), not as plain feet: some are a little shorter than the bike path, and it would take them just for that
 const BRIDGE_WALKWAYS = new Set(['WILLIAMSBURG BR PEDESTRIAN PATH', 'BROOKLYN BRIDGE PEDESTRIAN PATH', 'MANHATTAN BRIDGE PEDESTRIAN PATH',
-  'ED KOCH QUEENSBORO BR PED PATH', 'GEORGE WASHINGTON BRDG PED PATH', 'WASHINGTON BRIDGE PED PATH']);
+  'ED KOCH QUEENSBORO BR PED PATH', 'GEORGE WASHINGTON BRDG PED PATH', 'WASHINGTON BRIDGE PED PATH', 'PULASKI BRIDGE PEDESTRIAN PATH']);
 const isWalkwayName = D.names.map(n => BRIDGE_WALKWAYS.has(n.trim()));
 const SHORT_FT_PER_PT = [0.1, 0.07, 0.04, 0.02, 0.01];
 const shortCosts = [0, ...SHORT_FT_PER_PT].map(k => [WF, WR].map(w => {
