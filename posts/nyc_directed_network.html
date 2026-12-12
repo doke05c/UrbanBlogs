@@ -70,6 +70,10 @@
   .route-total { display: flex; gap: 22px; font-size: 14px; color: #0a2472; line-height: 1.15; }
   .route-total b { font-size: 25px; font-variant-numeric: tabular-nums; }
   .route-note { margin: 3px 0 8px; }
+  .route-compare { margin: 0 0 8px; padding: 7px 9px; background: #f1f4fa; border-radius: 4px; }
+  .route-compare label { display: flex; align-items: center; margin-top: 5px; cursor: pointer; }
+  .route-compare input { margin: 0 6px 0 0; }
+  .route-compare .dash { width: 18px; margin-right: 6px; border-top: 3px dashed #0a2472; }
   #panel button.snap-switch { display: inline; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: #1a56c4; text-align: left;
                               text-decoration: underline; white-space: normal; }
   /* turn-by-turn directions: right side of the map, left of the zoom buttons. on phones the script moves this into #panel,
@@ -437,30 +441,31 @@ function dijkstra(start, B) {
 //lowest-weight route between two snapped points (route mode). same graph, weights and one-way rules as the radius search:
 //plain Dijkstra from the start point, stopped once nothing left in the heap can beat the best way found onto the end point's
 //segment, so the result is the exact minimum-weight route, not an approximation.
+//wf / wr: what each segment costs forward / reversed (Infinity = can't). the weights by default; SHORT_F / SHORT_R give the shortest route
 //returns null when no bikeable route exists, else { cost, pieces } where pieces are [{ i, a, b, rev }] in travel order:
 //the stretch a..b (fractions along segment i, 0 = NodeIDFrom end) ridden forward (rev false) or against the drawing direction
 const PREV = new Int32Array(N_NODE);   //arc used to reach each node; -1 / -2 = straight off the start segment forward / reversed
-function shortestPath(A, Z) {
+function shortestPath(A, Z, wf = WF, wr = WR) {
   const dist = new Float64Array(N_NODE).fill(Infinity);
   const h = new MinHeap();
   const relax = (n, d, arc) => { if (d < dist[n]) { dist[n] = d; PREV[n] = arc; h.push(d, n); } };
   const s = A.seg, e = Z.seg;
   let best = Infinity, finish = null;   //finish: 'direct' (along the shared segment), 'fwd' (onto e at NF), 'rev' (onto e at NT)
   if (s === e) {   //both points on one segment: riding straight along it is a candidate too
-    if (Z.t >= A.t && WF[s] !== Infinity) { best = (Z.t - A.t) * WF[s]; finish = 'direct'; }
-    if (Z.t <= A.t && WR[s] !== Infinity && (A.t - Z.t) * WR[s] < best) { best = (A.t - Z.t) * WR[s]; finish = 'direct'; }
+    if (Z.t >= A.t && wf[s] !== Infinity) { best = (Z.t - A.t) * wf[s]; finish = 'direct'; }
+    if (Z.t <= A.t && wr[s] !== Infinity && (A.t - Z.t) * wr[s] < best) { best = (A.t - Z.t) * wr[s]; finish = 'direct'; }
   }
-  if (WF[s] !== Infinity) relax(NT[s], (1 - A.t) * WF[s], -1);   //leave the start segment out its far end
-  if (WR[s] !== Infinity) relax(NF[s], A.t * WR[s], -2);         //...or out its near end
+  if (wf[s] !== Infinity) relax(NT[s], (1 - A.t) * wf[s], -1);   //leave the start segment out its far end
+  if (wr[s] !== Infinity) relax(NF[s], A.t * wr[s], -2);         //...or out its near end
   while (h.size) {
     const u = h.pop(), d = h.topKey;
     if (d > dist[u]) continue;
     if (d >= best) break;   //every node still queued is at least this far, so no cheaper finish is left
-    if (u === NF[e] && WF[e] !== Infinity && d + Z.t * WF[e] < best) { best = d + Z.t * WF[e]; finish = 'fwd'; }
-    if (u === NT[e] && WR[e] !== Infinity && d + (1 - Z.t) * WR[e] < best) { best = d + (1 - Z.t) * WR[e]; finish = 'rev'; }
+    if (u === NF[e] && wf[e] !== Infinity && d + Z.t * wf[e] < best) { best = d + Z.t * wf[e]; finish = 'fwd'; }
+    if (u === NT[e] && wr[e] !== Infinity && d + (1 - Z.t) * wr[e] < best) { best = d + (1 - Z.t) * wr[e]; finish = 'rev'; }
     for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {
       const arc = ARCS[a], i = arc >> 1, rev = arc & 1;
-      const w = rev ? WR[i] : WF[i];
+      const w = rev ? wr[i] : wf[i];
       if (w === Infinity) continue;
       relax(rev ? NF[i] : NT[i], d + w, arc);
     }
@@ -600,6 +605,22 @@ function clipPath(i, a, b) {
   out.push(pointAt(db));
   return out;
 }
+//what shortestPath() minimizes for the shortest route: feet, plus a little of the weight, with the same one-way and no-bikes
+//rules. on feet alone it picks a busy street over the bike lane next to it to save a foot or two, so weight settles the
+//near-ties: 0.01 ft per pt means a mile of mixed traffic is only worth avoiding for a detour of up to ~370 ft
+const SHORT_FT_PER_PT = 0.01;
+const SHORT_F = new Float64Array(N_SEG), SHORT_R = new Float64Array(N_SEG);
+for (let i = 0; i < N_SEG; i++) {
+  const ft = SEG_LEN[i] * FT_PER_DEG_LAT;
+  SHORT_F[i] = WF[i] === Infinity ? Infinity : ft + SHORT_FT_PER_PT * WF[i];
+  SHORT_R[i] = WR[i] === Infinity ? Infinity : ft + SHORT_FT_PER_PT * WR[i];
+}
+//length (ft) and weight (pts) of a route's pieces
+function routeTotals(pieces) {
+  let ft = 0, pts = 0;
+  for (const { i, a, b, rev } of pieces) { ft += (b - a) * SEG_LEN[i] * FT_PER_DEG_LAT; pts += (b - a) * (rev ? WR[i] : WF[i]); }
+  return { ft, pts };
+}
 
 //turn the pieces of a route (shortestPath) into directions: one step per street, in travel order. each step is
 //{ name, ft, sub, mixed, turn, stay }: sub = the class covering most of it (mixed = there are others), turn = degrees turned
@@ -738,7 +759,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
     if (x < west) west = x; if (x > east) east = x; if (y < south) south = y; if (y > north) north = y;
   }
   map.addSource('net', { type: 'vector', tiles: [location.origin + '/src/bike_network/tiles/{z}/{x}/{y}.pbf'], maxzoom: 15, bounds: [west, south, east, north] });
-  for (const id of ['lit', 'hover', 'snap', 'route', 'routeSnap']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
+  for (const id of ['lit', 'hover', 'snap', 'route', 'routeShort', 'routeSnap']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
 
   const addLine = (id, source, paint, filter) => {
     const layer = { id, type: 'line', source, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint };
@@ -751,6 +772,10 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   addLine('glow-mid',   'lit', { 'line-color': hl, 'line-width': 12, 'line-blur': 6,  'line-opacity': 0.6 });
   for (const k of CLASS_ORDER) addLine(`net-${k}`, 'net', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1) }, ['==', ['get', 'k'], k]);
   for (const k of CLASS_ORDER) addLine(`lit-${k}`, 'lit', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1.7) }, ['==', ['get', 'k'], k]);
+  //route mode: the shortest route, for comparison: a dashed line under the lowest-weight route, so it shows where the two split
+  addLine('route-short-edge', 'routeShort', { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.9 });
+  map.addLayer({ id: 'route-short', type: 'line', source: 'routeShort', layout: { 'line-join': 'round' },
+    paint: { 'line-color': NAV_BLUE, 'line-width': 3.5, 'line-dasharray': [2, 1.2] } }, before);
   //route mode: the same halo + thick class colors as the radius, but in dark blue
   addLine('route-glow-outer', 'route', { 'line-color': NAV_BLUE, 'line-width': 30, 'line-blur': 18, 'line-opacity': 0.4 });
   addLine('route-glow-mid',   'route', { 'line-color': NAV_BLUE, 'line-width': 12, 'line-blur': 6,  'line-opacity': 0.7 });
@@ -837,7 +862,6 @@ function update() {
     drawLit(null); map.getSource('snap').setData(EMPTY);
     $('stats').textContent = ''; $('classes').innerHTML = ''; return;
   }
-  const t0 = performance.now();
   const B = budget();
   const sn = snapPoint(pin, snapPick.pin);
   if (!sn) return;
@@ -856,8 +880,24 @@ function update() {
   $('classes').innerHTML = classTable(miles, 'Total in radius');
   $('stats').innerHTML =
     `Pin snapped <b>${fmt(sn.distFt)} ft</b> onto <b>${esc(D.names[D.name[sn.seg]])}</b> (${esc(D.subs[D.sub[sn.seg]])})${switchLinks('pin', sn)}<br>` +
-    `${fmt(lit.length)} street pieces lit, ${fmt(nodes)} intersections reached <span class="muted">(${fmt(performance.now() - t0)} ms)</span>`;
+    `${fmt(lit.length)} street pieces lit, ${fmt(nodes)} intersections reached`;
 }
+
+//route mode: how the lowest-weight route (ft, pts) compares with the shortest one, which can also be drawn on the map as a dashed line
+let showShort = false;   //the "Show shortest route on map" checkbox; off until the reader ticks it
+function compareShortest(snaps, ft, pts) {
+  const r = shortestPath(snaps.A, snaps.B, SHORT_F, SHORT_R), t = routeTotals(r.pieces);
+  const extra = ft - t.ft, same = extra < 1 || pts <= 0;   //(less than a foot apart = the same route)
+  const lines = same ? [] : r.pieces.map(({ i, a, b }) => clipPath(i, a, b)).filter(p => p && p.length >= 2);
+  map.getSource('routeShort').setData(lines.length && showShort
+    ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } } : EMPTY);
+  if (same) return ft < 1 ? '' : '<div class="route-compare">This is also essentially the shortest route.</div>';
+  const pct = x => x < 0.01 ? 'under 1%' : fmt(x * 100) + '%';
+  return `<div class="route-compare"><b>Shortest route:</b> ${fmt(t.ft / 5280, 2)} mi, ${fmt(t.pts)} pts<br>` +
+    `The lowest-weight route is <b>${stepDist(extra)} longer</b> (${pct(extra / t.ft)}) but has <b>${pct(1 - pts / t.pts)} less weight</b>.` +
+    `<label><input type="checkbox" id="showShort"${showShort ? ' checked' : ''}> <span class="dash"></span>Show shortest route on map</label></div>`;
+}
+function clearRoute() { map.getSource('route').setData(EMPTY); map.getSource('routeShort').setData(EMPTY); }
 
 //route mode: snap A and B onto the nearest bikeable streets and draw the lowest-weight route between them
 function updateRoute() {
@@ -876,17 +916,16 @@ function updateRoute() {
 
   if (!snaps.A || !snaps.B) {
     showDirections(null);
-    map.getSource('route').setData(EMPTY);
+    clearRoute();
     $('classes').innerHTML = '';
     const have = snaps.A ? 'A' : snaps.B ? 'B' : null;
     $('stats').innerHTML = have ? `${where(have)}<br><span class="muted">Press <b>Set ${have === 'A' ? 'end' : 'start'}</b> in the route bar to place ${have === 'A' ? 'B' : 'A'}.</span>` : '';
     return;
   }
-  const t0 = performance.now();
   const r = shortestPath(snaps.A, snaps.B);
   if (!r) {
     showDirections(null);
-    map.getSource('route').setData(EMPTY);
+    clearRoute();
     $('classes').innerHTML = '';
     $('stats').innerHTML = `${where('A')}<br>${where('B')}<br><b>No bikeable route</b> connects these two points (one-way rules and bike-free roads included).`;
     return;
@@ -903,7 +942,8 @@ function updateRoute() {
   const avg = totalMi > 0 ? r.cost / (totalMi * 5280) : 0;   //weight per foot: 1 = all protected lanes, 8 = all mixed traffic
   $('classes').innerHTML = classTable(miles, 'Total route');
   $('stats').innerHTML = `<div class="route-total"><div><b>${fmt(totalMi, 2)}</b> mi</div><div><b>${fmt(r.cost)}</b> pts</div></div>` +
-    `<div class="route-note">Lowest-weight route, avg &times;${fmt(avg, 2)} per ft <span class="muted">(${fmt(performance.now() - t0)} ms)</span></div>` +
+    `<div class="route-note">Lowest-weight route, avg &times;${fmt(avg, 2)} per ft</div>` +
+    compareShortest(snaps, totalMi * 5280, r.cost) +
     `${where('A')}<br>${where('B')}`;
   showDirections(r.pieces);
 }
@@ -977,7 +1017,7 @@ function setMode(m) {
   } else {
     for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; }
     armed = null;
-    map.getSource('route').setData(EMPTY); map.getSource('routeSnap').setData(EMPTY);
+    clearRoute(); map.getSource('routeSnap').setData(EMPTY);
   }
   $('panel').classList.toggle('nav-mode', m === 'nav');
   $('radiusNum').disabled = $('radiusRange').disabled = m === 'nav';
@@ -1092,6 +1132,12 @@ $('stats').addEventListener('click', e => {   //"switch to ..." next to a snappe
   update();
   const again = $('stats').querySelector(`.snap-switch[data-point="${point}"]`);   //update() redrew the link; keep keyboard focus on it
   if (again) again.focus({ preventScroll: true });
+});
+$('stats').addEventListener('change', e => {   //"Show shortest route on map"
+  if (e.target.id !== 'showShort') return;
+  showShort = e.target.checked;
+  update();
+  $('showShort').focus({ preventScroll: true });   //update() redrew the checkbox; keep keyboard focus on it
 });
 $('radiusMode').addEventListener('click', () => setMode('radius'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { armed = null; syncArmed(); } });
