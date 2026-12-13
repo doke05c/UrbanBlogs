@@ -1,5 +1,5 @@
 ---
-title: Bike Network Router
+title: Bike Network Expander
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -8,11 +8,11 @@ title: Bike Network Router
      Bike_Network_Expander (python route_test.py --urbanblogs <this repo>); don't edit that by hand. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bike Network Router</title>
+<title>Bike Network Expander</title>
 <meta name="description" content="Begin exploring how infrastructural inequities plague New York City's cycling network, by seeing how far you could comfortably ride around your area.">
 
 <meta property="og:type" content="website">
-<meta property="og:title" content="Bike Network Router">
+<meta property="og:title" content="Bike Network Expander">
 <meta property="og:description" content="Begin exploring how infrastructural inequities plague New York City's cycling network, by seeing how far you could comfortably ride around your area.">
 <meta property="og:url" content="https://urbanblogs.netlify.app/posts/nyc_directed_network.html">
 <meta property="og:image" content="https://urbanblogs.netlify.app/assets/images/bike_previewsc.png">
@@ -31,6 +31,10 @@ title: Bike Network Router
   html, body { margin: 0; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
   #topbar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 2000; box-sizing: border-box;
             padding: 10px 16px; font-size: 14px; background: #fff; border-bottom: 1px solid #ddd; }
+  #topbar h1 { position: absolute; top: 0; left: 50%; transform: translateX(-50%); margin: 0; padding: 0; font: inherit; font-size: 21px; font-weight: 800; line-height: 39px;
+               color: #0b0f1a; white-space: nowrap; }
+  #topbar .back-short { display: none; }
+  @media (max-width: 640px) { #topbar h1 { font-size: 18px; } #topbar .back-long { display: none; } #topbar .back-short { display: inline; } }   /* no room for both in full */
   /* route bar: sits under the top bar. route points can only be placed after pressing Set start / Set end here */
   #navbar { position: fixed; top: 40px; left: 0; right: 0; height: 44px; z-index: 2000; box-sizing: border-box; margin: 0;
             display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 13px; background: #f4f6fb; border-bottom: 1px solid #d5dbe8; }
@@ -95,7 +99,7 @@ title: Bike Network Router
   #expand { margin: 10px 0; padding: 8px 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; }
   #expand[hidden], #expandBody[hidden] { display: none; }
   #panel #expandToggle { width: 100%; text-align: left; font-weight: 600; color: #0a2472; background: none; border: 0; padding: 2px 0; }
-  #panel #xpAdvanced { display: block; width: 100%; margin-top: 8px; padding: 8px 0 2px; text-align: left; color: #0a2472; background: none; border: 0; border-top: 1px solid #e4e7ee; }
+  #panel .xp-open { display: block; width: 100%; margin-top: 8px; padding: 8px 0 2px; text-align: left; color: #0a2472; background: none; border: 0; border-top: 1px solid #e4e7ee; }
   #expandToggle::after { content: ' \25B8'; }
   #expandToggle[aria-expanded="true"]::after { content: ' \25BE'; }
   #expand h4 { margin: 12px 0 3px; font-size: 13px; text-align: left; }
@@ -128,8 +132,20 @@ title: Bike Network Router
   .gap-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; font-size: 11px; }
   .gap-key i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
   */
-  #buildList { list-style: none; margin: 6px 0 0; padding: 0; }
-  #buildList li { display: flex; gap: 8px; margin: 0; padding: 6px 0; border-top: 1px solid #e4e7ee; }
+  #panel #cityMode { display: block; width: 100%; margin: -8px 0 12px; }
+  #panel.city-mode .radius-ctl, #panel.city-mode #clear, #panel.city-mode #intro, #panel.city-mode #aboutToggle, #panel.city-mode #cityMode, #city[hidden], #cityBar[hidden], #cityRedraw[hidden], #cityDraw[hidden] { display: none; }
+  #city label { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  #city select { font: inherit; font-size: 12px; padding: 4px 6px; }
+  #city .muted { font-size: 11px; }
+  #panel #cityRun { display: block; width: 100%; margin: 12px 0 0; padding: 8px; font-weight: 600; background: #0a2472; border: 1px solid #0a2472; border-radius: 4px; color: #fff; }
+  #city .xp-open { border-top: 0; }
+  #cityRedraw, #cityDraw { margin-top: 6px; }
+  #cityBar { display: block; width: 100%; height: 8px; margin: 8px 0; accent-color: #6a1b9a; }
+  #cityInfo { margin-top: 6px; font-size: 12px; }
+  #panel #cityList button { flex: 1 1 auto; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; }
+  #panel #cityList button:hover b { text-decoration: underline; }
+  #buildList, #cityList { list-style: none; margin: 6px 0 0; padding: 0; }
+  #buildList li, #cityList li { display: flex; gap: 8px; margin: 0; padding: 6px 0; border-top: 1px solid #e4e7ee; }
   .build-num { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 4px;
                background: #6a1b9a; color: #fff; font-size: 11px; font-weight: 700; }
   .maplibregl-marker.build-num { border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.4); pointer-events: none; }
@@ -186,10 +202,9 @@ title: Bike Network Router
 
   /* small screens: fold the intro and the legend away until tapped */
   @media (max-width: 640px), (max-height: 520px) {
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-    #panel h3 { margin: 0; text-align: left; }
-    #aboutToggle { display: block; flex: none; }
+    #aboutToggle { display: block; margin-bottom: 8px; }
     #panel:not(.show-intro) #intro { display: none; }
+    #city select { font-size: 16px; }
     #panel input[type=number] { font-size: 16px; padding: 4px 6px; height: auto; }   /* below 16px, iOS Safari zooms in on focus */
     #panel button { min-height: 36px; padding: 6px 14px; }
     /* DIAGRAM OFF
@@ -236,7 +251,7 @@ title: Bike Network Router
 </style>
 </head>
 <body>
-<div id="topbar"><b><a href="/index">&larr; Back to Blog Homepage</a></b></div>
+<div id="topbar"><b><a href="/index" aria-label="Back to Blog Homepage">&larr; <span class="back-long">Back to Blog Homepage</span><span class="back-short">Blog</span></a></b><h1>Bike Network Expander</h1></div>
 <div id="navbar">
   <b class="nav-title">Route</b>
   <form id="searchFormA" class="nav-point">
@@ -268,10 +283,7 @@ title: Bike Network Router
     <span class="dot" style="background:#2c7bb6;margin-left:8px"></span>Manual allow (<span id="xn-allowed">0</span>)</div> -->
 
   <div id="panel">
-    <div class="panel-head">
-      <h3>Bike Network Router</h3>
-      <button type="button" id="aboutToggle" aria-expanded="false" aria-controls="intro">About</button>
-    </div>
+    <button type="button" id="aboutToggle" aria-expanded="false" aria-controls="intro">About</button>
     <div class="muted" id="intro">
       <p>Not every street is built the same. Not even every bike lane is built the same!</p>
       <p>Literature <a href="https://nap.nationalacademies.org/resource/29333/9780309602396_508.pdf" target="_blank" rel="noopener">(Dill and Von Stroh 2022)</a> shows that protected bike lanes are the most effective way to ensure safety and confidence for new riders. Without protected bike lanes, riders feel less safe.</p>
@@ -291,6 +303,7 @@ title: Bike Network Router
       <!-- leaves route mode (the route bar up top) and goes back to dropping a pin for the weight radius -->
       <button id="radiusMode" disabled>Weight radius mode</button>
     </div>
+    <button type="button" id="cityMode" disabled>Find gaps citywide</button>
     <div id="stats"></div>
     <!-- route mode: where this route falls short and what to build (see updateExpand). closed until the reader opens it -->
     <section id="expand" hidden>
@@ -306,10 +319,25 @@ title: Bike Network Router
         <h4>What to build</h4>
         <div id="buildInfo" role="status"></div>
         <ol id="buildList"></ol>
-        <button type="button" id="xpAdvanced" aria-haspopup="dialog">Advanced algorithm settings</button>
+        <button type="button" id="xpAdvanced" class="xp-open" aria-haspopup="dialog">Advanced algorithm settings</button>
       </div>
     </section>
     <div id="classes"></div>
+    <!-- citywide mode: the stretches suggested most often over very many random rides (see startCity) -->
+    <section id="city" hidden>
+      <label for="cityRides">Random rides <select id="cityRides"><option value="10000">10,000</option><option value="100000" selected>100,000</option><option value="1000000">1,000,000</option></select></label>
+      <label for="cityReach">Ride length <select id="cityReach" aria-describedby="cityReachNote"><option value="" selected>Any</option><option value="20">Up to 20 mi</option><option value="10">Up to 10 mi</option><option value="5">Up to 5 mi</option><option value="3">Up to 3 mi</option></select></label>
+      <div class="muted" id="cityReachNote">In a straight line from start to end.</div>
+      <label for="cityArea">Area <select id="cityArea" aria-describedby="cityAreaNote"><option value="" selected>All of NYC</option><option value="1,2,3,4">All but Staten Island</option><option value="1">Manhattan</option><option value="2">Bronx</option><option value="3">Brooklyn</option><option value="4">Queens</option><option value="5">Staten Island</option><option value="shape">Draw a shape</option></select></label>
+      <div class="muted" id="cityAreaNote" role="status"></div>
+      <button type="button" id="cityRedraw" hidden>Draw again</button>
+      <div id="cityDraw" hidden><button type="button" id="cityFinish">Finish</button> <button type="button" id="cityUndo">Undo corner</button></div>
+      <button type="button" id="cityRun">Run</button>
+      <button type="button" id="cityAdvanced" class="xp-open" aria-haspopup="dialog">Advanced algorithm settings</button>
+      <progress id="cityBar" max="1" value="0" aria-label="Rides done" hidden></progress>
+      <div id="cityInfo"></div>
+      <ol id="cityList"></ol>
+    </section>
   </div>
 
   <!-- the expander's settings, in a window of their own. the starting values are the chosen defaults -->
@@ -854,10 +882,39 @@ for (let i = 0; i < N_SEG; i++) {
 //PATH_END[node] = 1 where the two-way path and the one-way lane meet. made the first time it's needed
 const BOTH_WAYS = i => /\bI\b/.test(D.subs[D.sub[i]]) && Math.max(RAW_WF[i], RAW_WR[i]) < 2.1 * segFt(i);   //class I (or a combo with it) each way
 const STRAIGHT_DEG = 45, BESIDE_FT = 150;
+const RIDEABLE = i => LEVEL[i] !== NO_LEVEL && !IMPASSABLE[i] && !FERRY[i];
+//the line beside one-way segment i that carries the other direction, -1 = none: the roadway across a divided street, or (unless
+//sameStreet) another street or path with a bike lane
+function otherSide(i, sameStreet) {
+  if (!GRID) GRID = buildGrid();
+  const { x0, y0, CS, NX, NY, START, PI, PJ } = GRID, tol = BESIDE_FT / FT_PER_DEG_LAT;
+  const cell = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / CS)));
+  const mid = clipPath(i, 0, 0.5);
+  if (!mid) return -1;
+  const q = mid[mid.length - 1], x = q[0] * COS_LAT, y = q[1], way = RAW_WF[i] === Infinity ? 1 : -1;
+  const s = COFF[i], e = COFF[i + 1] - 2;
+  let hx = (XY[e] - XY[s]) * COS_LAT * way, hy = (XY[e + 1] - XY[s + 1]) * way;   //the missing direction
+  const h = Math.hypot(hx, hy) || 1; hx /= h; hy /= h;
+  for (let cy = cell(y - tol, y0, NY); cy <= cell(y + tol, y0, NY); cy++) for (let cx = cell(x - tol, x0, NX); cx <= cell(x + tol, x0, NX); cx++) {
+    const c = cy * NX + cx;
+    for (let k = START[c]; k < START[c + 1]; k++) {
+      const j = PI[k], b = PJ[k], a = b - 2;
+      if (j === i || !RIDEABLE(j) || (D.name[j] !== D.name[i] && (sameStreet || !(HAS_LANE[D.sub[j]] || /\bI\b/.test(D.subs[D.sub[j]]))))) continue;
+      const ax = XY[a] * COS_LAT, ay = XY[a + 1], dx = XY[b] * COS_LAT - ax, dy = XY[b + 1] - ay, L = Math.hypot(dx, dy);
+      if (!L) continue;
+      const along = (dx * hx + dy * hy) / L;
+      if (Math.abs(along) < 0.87 || (along > 0 ? RAW_WF : RAW_WR)[j] === Infinity) continue;   //not parallel, or not that way
+      const u = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (L * L)));
+      const gx = ax + u * dx - x, gy = ay + u * dy - y, away = Math.hypot(gx, gy);
+      if (away <= tol && Math.abs(gx * hx + gy * hy) <= away / 2) return j;   //beside it, not the next block of the same street
+    }
+  }
+  return -1;
+}
 let OPEN_FT = null, PATH_END = null;
 function findOpenLanes() {
   OPEN_FT = new Float64Array(N_SEG).fill(Infinity); PATH_END = new Uint8Array(N_NODE);
-  const ok = i => LEVEL[i] !== NO_LEVEL && !IMPASSABLE[i] && !FERRY[i];
+  const ok = RIDEABLE;
   const oneWay = i => ok(i) && (HAS_LANE[D.sub[i]] || /\bI\b/.test(D.subs[D.sub[i]])) && (RAW_WF[i] === Infinity) !== (RAW_WR[i] === Infinity);
   const heading = (i, node) => {   //leaving the node along segment i
     const a = NF[i] === node ? COFF[i] : COFF[i + 1] - 2, b = NF[i] === node ? a + 2 : a - 2;
@@ -874,39 +931,12 @@ function findOpenLanes() {
     }
     return best;
   };
-  //on a divided street the other direction is on the roadway across from it, so nothing is missing
-  if (!GRID) GRID = buildGrid();
-  const { x0, y0, CS, NX, NY, START, PI, PJ } = GRID, tol = BESIDE_FT / FT_PER_DEG_LAT;
-  const cell = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / CS)));
-  const hasOtherSide = i => {
-    const mid = clipPath(i, 0, 0.5);
-    if (!mid) return false;
-    const q = mid[mid.length - 1], x = q[0] * COS_LAT, y = q[1], way = RAW_WF[i] === Infinity ? 1 : -1;
-    const s = COFF[i], e = COFF[i + 1] - 2;
-    let hx = (XY[e] - XY[s]) * COS_LAT * way, hy = (XY[e + 1] - XY[s + 1]) * way;   //the missing direction
-    const h = Math.hypot(hx, hy) || 1; hx /= h; hy /= h;
-    for (let cy = cell(y - tol, y0, NY); cy <= cell(y + tol, y0, NY); cy++) for (let cx = cell(x - tol, x0, NX); cx <= cell(x + tol, x0, NX); cx++) {
-      const c = cy * NX + cx;
-      for (let k = START[c]; k < START[c + 1]; k++) {
-        const j = PI[k], b = PJ[k], a = b - 2;
-        if (j === i || !ok(j) || (D.name[j] !== D.name[i] && !HAS_LANE[D.sub[j]] && !/\bI\b/.test(D.subs[D.sub[j]]))) continue;
-        const ax = XY[a] * COS_LAT, ay = XY[a + 1], dx = XY[b] * COS_LAT - ax, dy = XY[b + 1] - ay, L = Math.hypot(dx, dy);
-        if (!L) continue;
-        const along = (dx * hx + dy * hy) / L;
-        if (Math.abs(along) < 0.87 || (along > 0 ? RAW_WF : RAW_WR)[j] === Infinity) continue;   //not parallel, or not that way
-        const u = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (L * L)));
-        const gx = ax + u * dx - x, gy = ay + u * dy - y, away = Math.hypot(gx, gy);
-        if (away <= tol && Math.abs(gx * hx + gy * hy) <= away / 2) return true;   //beside it, not the next block of the same street
-      }
-    }
-    return false;
-  };
   for (let i = 0; i < N_SEG; i++) {
     if (!oneWay(i)) continue;
     for (const start of [NF[i], NT[i]]) {
       if (onward(i, start, BOTH_WAYS) < 0) continue;
       //follow the lane away from the path for as long as it stays one-way with nothing on the other side
-      for (let j = i, node = start, ft = 0; j >= 0 && ft < OPEN_FT[j] && !hasOtherSide(j);) {
+      for (let j = i, node = start, ft = 0; j >= 0 && ft < OPEN_FT[j] && otherSide(j, false) < 0;) {   //(with the other direction beside it, nothing is missing)
         if (j === i) PATH_END[start] = 1;
         OPEN_FT[j] = ft; ft += segFt(j);
         node = NF[j] === node ? NT[j] : NF[j];
@@ -968,7 +998,7 @@ const gapFlags = (g, tol, rough) => ({ detour: g.longer >= GAP_MIN_LONGER && g.l
 //returns { projects: [{ name, segs, opened (the segs among them that go from one-way to two-way), ft, saves, from, to }], route: { pieces }, pts }; saves = how much heavier the trip gets without that project
 const CROSSING_FT = 60;   //shorter than this is only the width of a crossing, never a project of its own
 const TRAFFIC_PER_FT = D.multipliers[3];
-const BUILT_PER_FT = D.multipliers[0], JOIN_FT = 300;   //stretches of one street this close together are one project
+const BUILT_PER_FT = D.multipliers[0], JOIN_FT = 900;   //stretches of one street this close together are one project
 const ALL_BUILDABLE = [];
 for (let i = 0; i < N_SEG; i++) if (CAN_BUILD[i]) ALL_BUILDABLE.push(i);
 function builtCosts(segs, extra, open = []) {   //extra(i, opened) = pts per ft added on segment i
@@ -1005,51 +1035,66 @@ function crossStreet(node, name) {   //a street crossing `name` at this node, fo
   }
   return found;
 }
-function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
-  minFt = Math.max(minFt, CROSSING_FT);
+//what a foot of project has to save: `worth`, or `upgrade` where it replaces class II / III. there is no lane today in the direction
+//a one-way lane is missing, so adding it (opened) has to earn as much as a new lane
+const barFor = ({ worth, upgrade }) => (i, opened) => HAS_LANE[D.sub[i]] && !opened ? upgrade : worth;
+function openLanes(maxFt) {   //one-way lanes that may be made two-way: no further from the path than the longest project
   if (!OPEN_FT) findOpenLanes();
-  //(there is no lane today in the direction a one-way lane is missing, so adding it has to earn as much as a new lane)
-  const bar = (i, opened) => HAS_LANE[D.sub[i]] && !opened ? upgrade : worth, need = g => g.parts.reduce((z, p) => z + p.ft * bar(p.i, p.open), 0);
-  let segs = ALL_BUILDABLE, projects = [], open = [];
-  for (let i = 0; i < N_SEG; i++) if (OPEN_FT[i] === 0 || (OPEN_FT[i] < Infinity && OPEN_FT[i] + segFt(i) <= maxFt)) open.push(i);   //no further from the path than the longest project
-  for (let round = 0; round < 8; round++) {
-    const costs = builtCosts(segs, bar, open), r = shortestPath(A, Z, ...costs);
-    if (!r) return null;
-    const groups = [];
-    let pos = 0;
-    for (const p of r.pieces) {
-      const now = (p.rev ? WR : WF)[p.i], ft = rideFt(p.i, p.a, p.b);
-      if (ft > 0.5 && now - costs[p.rev ? 1 : 0][p.i] > 0.5) {   //cheaper than today = built
-        let g = groups[groups.length - 1];
-        if (!g || g.name !== D.name[p.i] || pos - g.end > JOIN_FT) groups.push(g = { name: D.name[p.i], parts: [], ft: 0 });
-        const opened = now === Infinity;   //can't be ridden that way today: counted as riding in traffic, only to compare blocks with each other
-        g.parts.push({ i: p.i, rev: p.rev, open: opened, ft: segFt(p.i), gain: (opened ? segFt(p.i) * TRAFFIC_PER_FT : now) - segFt(p.i) * BUILT_PER_FT });
-        g.ft += segFt(p.i); g.end = pos + ft;
-      }
-      pos += ft;
+  const open = [];
+  for (let i = 0; i < N_SEG; i++) if (OPEN_FT[i] === 0 || (OPEN_FT[i] < Infinity && OPEN_FT[i] + segFt(i) <= maxFt)) open.push(i);
+  return open;
+}
+//the projects on a route that was searched with lanes at a price (cost(i, rev) = what a segment cost in that search): the stretches
+//where it rides cheaper than today, one street each, without the ones that are too short and with the long ones cut.
+//changed = some were dropped or cut, so the route has to be searched again with only these (segs, open)
+function pickProjects(pieces, cost, minFt, maxFt) {
+  const groups = [];
+  let pos = 0;
+  for (const p of pieces) {
+    const now = (p.rev ? WR : WF)[p.i], ft = rideFt(p.i, p.a, p.b);
+    if (ft > 0.5 && now - cost(p.i, p.rev) > 0.5) {   //cheaper than today = built
+      let g = groups[groups.length - 1];
+      if (!g || g.name !== D.name[p.i] || pos - g.end > JOIN_FT) groups.push(g = { name: D.name[p.i], parts: [], ft: 0 });
+      const opened = now === Infinity;   //can't be ridden that way today: counted as riding in traffic, only to compare blocks with each other
+      g.parts.push({ i: p.i, rev: p.rev, open: opened, ft: segFt(p.i), gain: (opened ? segFt(p.i) * TRAFFIC_PER_FT : now) - segFt(p.i) * BUILT_PER_FT });
+      g.ft += segFt(p.i); g.end = pos + ft;
     }
-    let changed = false;
-    projects = groups.filter(g => g.ft >= minFt || !(changed = true));
-    for (const g of projects) {
-      if (g.ft <= maxFt || g.parts.length === 1) continue;
-      let best = null;   //the run of blocks within maxFt that gains the most (always at least one block)
-      for (let x = 0; x < g.parts.length; x++) for (let y = x, ft = 0, gain = 0; y < g.parts.length; y++) {
-        ft += g.parts[y].ft; gain += g.parts[y].gain;
-        if (y > x && ft > maxFt) break;
-        if (!best || gain > best.gain) best = { x, y, ft, gain };
-      }
-      g.parts = g.parts.slice(best.x, best.y + 1); g.ft = best.ft; changed = true;
+    pos += ft;
+  }
+  let changed = false;
+  let projects = groups.filter(g => g.ft >= minFt || !(changed = true));
+  for (const g of projects) {
+    if (g.ft <= maxFt || g.parts.length === 1) continue;
+    let best = null;   //the run of blocks within maxFt that gains the most (always at least one block)
+    for (let x = 0; x < g.parts.length; x++) for (let y = x, ft = 0, gain = 0; y < g.parts.length; y++) {
+      ft += g.parts[y].ft; gain += g.parts[y].gain;
+      if (y > x && ft > maxFt) break;
+      if (!best || gain > best.gain) best = { x, y, ft, gain };
     }
-    projects = projects.filter(g => g.ft >= minFt || !(changed = true));
+    g.parts = g.parts.slice(best.x, best.y + 1); g.ft = best.ft; changed = true;
+  }
+  if (projects.some(g => g.parts.some(p => p.open))) {
     const good = attachedParts(projects);
     for (const g of projects) {
       const keep = g.parts.filter(p => !p.open || good.has(p));
       if (keep.length < g.parts.length) { g.parts = keep; g.ft = keep.reduce((z, p) => z + p.ft, 0); changed = true; }
     }
-    projects = projects.filter(g => g.ft >= minFt || !(changed = true));
-    segs = projects.flatMap(g => g.parts.map(p => p.i));
-    open = projects.flatMap(g => g.parts.filter(p => p.open).map(p => p.i));
-    if (!changed || !segs.length) break;
+  }
+  projects = projects.filter(g => g.ft >= minFt || !(changed = true));
+  const parts = projects.flatMap(g => g.parts);
+  return { projects, changed, segs: parts.filter(p => CAN_BUILD[p.i]).map(p => p.i), open: parts.filter(p => p.open).map(p => p.i) };
+}
+const PLAN_ROUNDS = 8;
+function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
+  minFt = Math.max(minFt, CROSSING_FT);
+  const bar = barFor({ worth, upgrade }), need = g => g.parts.reduce((z, p) => z + p.ft * bar(p.i, p.open), 0);
+  let segs = ALL_BUILDABLE, open = openLanes(maxFt), projects = [];
+  for (let round = 0; round < PLAN_ROUNDS; round++) {
+    const costs = builtCosts(segs, bar, open), r = shortestPath(A, Z, ...costs);
+    if (!r) return null;
+    const picked = pickProjects(r.pieces, (i, rev) => costs[rev ? 1 : 0][i], minFt, maxFt);
+    ({ projects, segs, open } = picked);
+    if (!picked.changed || !projects.length) break;
   }
   //the trip a rider would take once everything is built, and what each project adds to it. any that no longer earn their length go
   for (;;) {
@@ -1068,6 +1113,199 @@ function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
       return { name: g.name, segs: g.parts.map(x => x.i), opened: g.parts.filter(x => x.open).map(x => x.i), ft: g.ft, saves: g.saves, from: crossStreet(p.rev ? NT[p.i] : NF[p.i], g.name), to: crossStreet(q.rev ? NF[q.i] : NT[q.i], g.name) };
     }) };
   }
+}
+
+//---- citywide: what planBuilds suggests over very many random rides ----
+//gives the same projects as calling planBuilds for every ride, about a hundred times faster:
+// - rides are made in batches with the same start, so one search over the whole city (all lanes at their price) serves the whole batch
+// - dropping a project only makes that route dearer, so the distances from that search never overestimate the later ones. used as the
+//   guide of an A* search from the end back to the start, they keep it close to the route
+// - a set of projects that no longer changes always earns its length (the route pays their price and still prefers them), so the check
+//   at the end of planBuilds has nothing to do. the few rides that don't settle go through planBuilds itself
+const RIDES_PER_START = 25;
+//rides start and end at intersections: places where two streets that can be biked meet
+let CORNERS = null;
+function findCorners() {
+  const out = [];
+  for (let n = 0; n < N_NODE; n++) {
+    let first = -1, two = false;
+    for (let a = HEAD[n]; a < HEAD[n + 1] && !two; a++) {
+      const i = ARCS[a] >> 1, name = D.names[D.name[i]].trim();
+      if (LEVEL[i] !== 0 || NO_SNAP[i] || !name || NOT_A_STREET.test(name) || RAMP_NAME.test(name)) continue;
+      if (first < 0) first = D.name[i]; else two = D.name[i] !== first;
+    }
+    if (two) out.push(n);
+  }
+  return Int32Array.from(out);
+}
+//a point exactly on a node, for shortestPath / planBuilds
+function pointAt(node) { const arc = ARCS[HEAD[node]]; return { seg: arc >> 1, t: arc & 1 }; }
+function makeSurvey(opts) {
+  const minFt = Math.max(opts.minFt, CROSSING_FT), maxFt = opts.maxFt;
+  const [PF, PR] = builtCosts(ALL_BUILDABLE, barFor(opts), openLanes(maxFt));   //every lane at its price
+  if (!CORNERS) CORNERS = findCorners();
+  const D0 = new Float64Array(N_NODE), P0 = new Int32Array(N_NODE);   //from the start: distance and arc, everything allowed
+  const G = new Float64Array(N_NODE), NEXT = new Int32Array(N_NODE), seen = new Uint32Array(N_NODE);   //to the end, in the A* search
+  const canF = new Uint32Array(N_SEG), canR = new Uint32Array(N_SEG);   //= stamp: this lane may be built in this round
+  let stamp = 0;
+  const h = new MinHeap();
+  const clear = () => { h.k.length = h.v.length = 0; };
+  function fromStart(A) {
+    D0.fill(Infinity); clear(); D0[A] = 0; P0[A] = -1; h.push(0, A);
+    while (h.size) {
+      const u = h.pop(), d = h.topKey;
+      if (d > D0[u]) continue;
+      for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {
+        const arc = ARCS[a], i = arc >> 1, back = arc & 1, e = d + (back ? PR[i] : PF[i]), v = back ? NF[i] : NT[i];
+        if (e < D0[v]) { D0[v] = e; P0[v] = arc; h.push(e, v); }
+      }
+    }
+  }
+  const priceAll = (i, rev) => rev ? PR[i] : PF[i], priceNow = (i, rev) => rev ? (canR[i] === stamp ? PR[i] : WR[i]) : (canF[i] === stamp ? PF[i] : WF[i]);
+  const piece = arc => ({ i: arc >> 1, a: 0, b: 1, rev: (arc & 1) === 1 });
+  function firstRoute(Z) {
+    const out = [];
+    for (let n = Z; P0[n] >= 0;) { const arc = P0[n]; out.push(piece(arc)); n = arc & 1 ? NT[arc >> 1] : NF[arc >> 1]; }
+    return out.reverse();
+  }
+  function route(A, Z, segs, open) {   //the cheapest route when only these lanes can be built
+    stamp++;
+    for (const i of segs) { if (WF[i] !== Infinity) canF[i] = stamp; if (WR[i] !== Infinity) canR[i] = stamp; }
+    for (const i of open) if (WF[i] === Infinity) canF[i] = stamp; else canR[i] = stamp;
+    clear(); G[Z] = 0; seen[Z] = stamp; NEXT[Z] = -1; h.push(D0[Z], Z);
+    while (h.size) {
+      const u = h.pop(), f = h.topKey, g = G[u];
+      if (f > g + D0[u]) continue;
+      if (u === A) break;
+      for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {   //arcs INTO u: the ones that leave it, ridden the other way
+        const arc = ARCS[a] ^ 1, i = arc >> 1, back = arc & 1, v = back ? NT[i] : NF[i];
+        const e = g + priceNow(i, back);
+        if (e === Infinity || D0[v] === Infinity) continue;
+        if (seen[v] !== stamp || e < G[v]) { G[v] = e; seen[v] = stamp; NEXT[v] = arc; h.push(e + D0[v], v); }
+      }
+    }
+    if (seen[A] !== stamp) return null;
+    const out = [];
+    for (let n = A; NEXT[n] >= 0;) { const arc = NEXT[n]; out.push(piece(arc)); n = arc & 1 ? NF[arc >> 1] : NT[arc >> 1]; }
+    return out;
+  }
+  //the projects for one ride from the current start, as lists of segments (~i = a one-way lane made two-way). null = no way there
+  function plan(A, Z) {
+    if (D0[Z] === Infinity) return null;
+    let pieces = firstRoute(Z), cost = priceAll;
+    for (let round = 0; round < PLAN_ROUNDS; round++) {
+      const p = pickProjects(pieces, cost, minFt, maxFt);
+      if (!p.changed || !p.projects.length) return p.projects.map(g => g.parts.map(x => x.open ? ~x.i : x.i));
+      if (!(pieces = route(A, Z, p.segs, p.open))) return null;
+      cost = priceNow;
+    }
+    const full = planBuilds(pointAt(A), pointAt(Z), opts);
+    return full && full.projects.map(g => g.segs.map(i => g.opened.includes(i) ? ~i : i));
+  }
+  return { fromStart, plan };
+}
+
+//one batch of random rides: returns how many had a way there, how many projects they were given, and the segments of all those projects
+//in one list (a segment appears once for every ride it was suggested to, as ~i when it was to open a one-way lane). reachFt = the furthest apart the ends may be, as the crow flies.
+//corners = the intersections they may be at (see cornersIn). the ride itself may leave that area
+function rideBatch(survey, seed, reachFt, corners) {
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const A = corners[rnd() * corners.length | 0], [ax, ay] = nodeAt(A);
+  const ends = reachFt === Infinity ? corners : corners.filter(n => { const [x, y] = nodeAt(n); return Math.hypot((x - ax) * COS_LAT, y - ay) * FT_PER_DEG_LAT <= reachFt; });
+  const segs = [];
+  let rides = 0, projects = 0;
+  if (ends.length < 2) return { rides, projects, segs };
+  survey.fromStart(A);
+  for (let k = 0; k < RIDES_PER_START; k++) {
+    const Z = ends[rnd() * ends.length | 0], plan = Z === A ? null : survey.plan(A, Z);
+    if (!plan) continue;
+    rides++; projects += plan.length;
+    for (const g of plan) for (const i of g) segs.push(i);
+  }
+  return { rides, projects, segs };
+}
+//the intersections in an area: { boros: [borough numbers] } or { shape: [[lng, lat] of each corner of a polygon] }, null = everywhere
+function cornersIn(area) {
+  if (!CORNERS) CORNERS = findCorners();
+  if (!area) return CORNERS;
+  return CORNERS.filter(n => {
+    if (area.boros) return area.boros.includes(boroOf(ARCS[HEAD[n]] >> 1));
+    return inShape(nodeAt(n), area.shape);
+  });
+}
+//inside = a line going east from the point crosses the outline an odd number of times
+function inShape([x, y], shape) {
+  let inside = false;
+  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
+    const [ax, ay] = shape[i], [bx, by] = shape[j];
+    if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+function nodeAt(n) { const arc = ARCS[HEAD[n]], i = arc >> 1, k = arc & 1 ? COFF[i + 1] - 2 : COFF[i]; return [XY[k], XY[k + 1]]; }
+
+//the stretches of street suggested to the most rides. counts[i] = rides that were told to build on segment i, openings[i] = how many
+//of those were to make a one-way lane two-way.
+//starts at the segment with the highest count and grows along the same street while the count stays above KEEP_SHARE of that, up to
+//maxFt; short bits in between that nobody needs (they already have a lane) are stepped over. then the next highest one that is left.
+//returns the best `most` of [{ name, segs (along the street, in order), all (with the roadway across), opened, ft, rides, from, to }], most rides first
+const KEEP_SHARE = 0.5, ACROSS = new Map();
+function topStretches(counts, openings, { minFt, maxFt }, most) {
+  minFt = Math.max(minFt, CROSSING_FT);
+  //on a divided street each roadway gets the rides going its way: they count together
+  const across = i => {
+    if (!ACROSS.has(i)) ACROSS.set(i, (WF[i] === Infinity) !== (WR[i] === Infinity) ? otherSide(i, true) : -1);
+    return ACROSS.get(i);
+  };
+  const busy = [];
+  for (let i = 0; i < N_SEG; i++) if (counts[i]) busy.push(i);
+  busy.sort((a, b) => counts[b] - counts[a]);
+  const mates = new Map();   //segment -> the ones across from it, both ways round
+  const join = (a, b) => (mates.get(a) || mates.set(a, new Set()).get(a)).add(b);
+  for (const i of busy) { const j = across(i); if (j >= 0 && counts[j]) { join(i, j); join(j, i); } }
+  const total = i => counts[i] + (mates.has(i) ? Math.max(...[...mates.get(i)].map(j => counts[j])) : 0);
+  const score = new Map(busy.map(i => [i, total(i)])), used = new Set(), out = [];
+  busy.sort((a, b) => score.get(b) - score.get(a) || a - b);
+  for (const seed of busy) {
+    if (used.has(seed)) continue;
+    //what is left can't beat the list any more: a stretch never has more rides than its best segment
+    if (out.length >= most && score.get(seed) <= out.map(g => g.rides).sort((a, b) => b - a)[most - 1]) break;
+    const floor = score.get(seed) * KEEP_SHARE, line = [seed];
+    let ft = segFt(seed), ends = [NF[seed], NT[seed]];
+    const inLine = new Set(line);
+    const next = (node, last) => {   //the next suggested bit of this street past the node, with what lies in between
+      const skipped = [];
+      for (let gap = 0; gap <= JOIN_FT;) {
+        let best = -1, bestAt = -1;
+        for (let a = HEAD[node]; a < HEAD[node + 1]; a++) {
+          const j = ARCS[a] >> 1;
+          if (D.name[j] !== D.name[seed] || inLine.has(j) || skipped.includes(j) || used.has(j) || !RIDEABLE(j)) continue;
+          const at = score.get(j) || 0;
+          if (at > bestAt) { bestAt = at; best = j; }
+        }
+        if (best < 0) return null;
+        node = NF[best] === node ? NT[best] : NF[best];
+        if (bestAt > 0) return { seg: best, skipped, node, at: bestAt, gap };
+        skipped.push(best); gap += segFt(best);
+      }
+      return null;
+    };
+    for (;;) {
+      const options = [0, 1].map(k => ({ k, n: next(ends[k], k) })).filter(o => o.n && (o.n.at >= floor || ft < minFt) && ft + segFt(o.n.seg) <= maxFt);
+      if (!options.length) break;
+      const { k, n } = options.sort((a, b) => b.n.at - a.n.at)[0];
+      for (const j of n.skipped) inLine.add(j);
+      inLine.add(n.seg); ft += segFt(n.seg); ends[k] = n.node;
+      if (k) line.push(n.seg); else line.unshift(n.seg);
+    }
+    const all = new Set(line);
+    for (const i of line) for (const j of mates.get(i) || []) all.add(j);
+    for (const i of all) used.add(i);
+    if (ft < minFt) continue;
+    out.push({ name: D.name[seed], segs: line, all: [...all], ft, rides: line.reduce((z, i) => z + score.get(i) * segFt(i), 0) / ft,
+      opened: line.filter(i => openings[i] > counts[i] / 2), from: crossStreet(ends[0], D.name[seed]), to: crossStreet(ends[1], D.name[seed]) });
+  }
+  return out.sort((a, b) => b.rides - a.rides).slice(0, most);
 }
 
 //---- intersection search: "Bedford Ave & N 7 St", looked up in the network itself (nothing is sent anywhere) ----
@@ -1260,7 +1498,7 @@ function switchLinks(point, sn) {
 }
 
 let ready = false, pin = null, marker = null, queued = false, dragging = false, hoverSeg = -1, hoverQueued = false, lastMouse = null;
-//one mode at a time: 'radius' (a pin and its weight radius) or 'nav' (a lowest-weight route from A to B).
+//one mode at a time: 'radius' (a pin and its weight radius), 'nav' (a lowest-weight route from A to B) or 'city' (random rides all over).
 //armed: which route point the next map click places ('A', 'B' or null). only the Set start / Set end buttons arm it
 const NAV_BLUE = '#0a2472';
 const BUILD_PURPLE = '#6a1b9a';
@@ -1293,7 +1531,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
     if (x < west) west = x; if (x > east) east = x; if (y < south) south = y; if (y > north) north = y;
   }
   map.addSource('net', { type: 'vector', tiles: [location.origin + '/src/bike_network/tiles/{z}/{x}/{y}.pbf'], maxzoom: 15, bounds: [west, south, east, north] });
-  for (const id of ['lit', 'hover', 'snap', 'route', 'routeShort', 'routeSnap', /* DIAGRAM OFF 'gap', */ 'build', 'buildRoute']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
+  for (const id of ['lit', 'hover', 'snap', 'route', 'routeShort', 'routeSnap', /* DIAGRAM OFF 'gap', */ 'build', 'buildRoute', 'city', 'cityTop', 'cityShape']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
 
   const addLine = (id, source, paint, filter) => {
     const layer = { id, type: 'line', source, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint };
@@ -1325,6 +1563,14 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   //for (const kind of ['fine', 'rough', 'detour']) gapLine(`gap-${kind}`, kind, GAP_COLORS[kind], 1, 0);
   //gapLine('gap-both-detour', 'both', GAP_COLORS.detour, 0.5, -0.25);
   //gapLine('gap-both-rough', 'both', GAP_COLORS.rough, 0.5, 0.25);
+  //citywide: every street suggested to enough rides, wider and darker the more rides (share = compared with the busiest one), and the top stretches
+  addLine('city-all', 'city', { 'line-color': BUILD_PURPLE, 'line-opacity': ['interpolate', ['linear'], ['get', 'share'], 0.05, 0.55, 0.5, 0.9],
+    'line-width': ['interpolate', ['linear'], ['get', 'share'], 0.05, 2, 1, 7] });
+  addLine('city-edge', 'cityTop', { 'line-color': '#ffffff', 'line-width': 9 });
+  addLine('city-top', 'cityTop', { 'line-color': BUILD_PURPLE, 'line-width': 6 });
+  addLine('city-shape', 'cityShape', { 'line-color': NAV_BLUE, 'line-width': 2, 'line-dasharray': [3, 2] }, ['==', ['geometry-type'], 'LineString']);
+  map.addLayer({ id: 'city-shape-pt', type: 'circle', source: 'cityShape', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': ['case', ['get', 'first'], 7, 4], 'circle-color': NAV_BLUE, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
   addLine('build-route', 'buildRoute', { 'line-color': BUILD_PURPLE, 'line-width': 2.5 });
   addLine('build-edge', 'build', { 'line-color': '#ffffff', 'line-width': 11 });
   addLine('build', 'build', { 'line-color': BUILD_PURPLE, 'line-width': 7 });
@@ -1350,7 +1596,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   //}).catch(e => console.warn('crossing review points:', e));
 
   ready = true;
-  $('navStart').disabled = $('navEnd').disabled = false;
+  $('navStart').disabled = $('navEnd').disabled = $('cityMode').disabled = false;
   for (const el of document.querySelectorAll('.nav-point input, .nav-point [type=submit]')) el.disabled = false;
   showHint();
   update();
@@ -1412,6 +1658,7 @@ function update() {
   updateReach();
   if (!ready) return;
   if (mode === 'nav') { updateRoute(); return; }
+  if (mode === 'city') { setLegendCompact(true); return; }
   setLegendCompact(!!pin);
   if (!pin) {
     drawLit(null); map.getSource('snap').setData(EMPTY);
@@ -1585,6 +1832,7 @@ function setExpandTrip(trip) {   //null = no route on screen
 }
 function updateExpand() {
   showExpandValues();
+  citySettingsChanged();
   clearExpand();
   if (!expandTrip || $('expandBody').hidden) return;
   /* DIAGRAM OFF $('gapInfo').textContent = */ $('buildInfo').textContent = 'Checking...';
@@ -1608,7 +1856,7 @@ function showExpandValues() {
   const on = PRESETS.findIndex(p => PRESET_SLIDERS.every(id => xp(id) === p[id]));   //-1 = moved by hand
   for (const b of $('xpPresets').children) b.setAttribute('aria-pressed', +b.dataset.preset === on);
   $('xpPresetNote').textContent = on < 0 ? 'Custom: the sliders were moved by hand. Pick a preset to go back to one.' : PRESETS[on].note;
-  $('xpAdvanced').textContent = 'Advanced algorithm settings' + (on === 0 ? '' : ` (${on < 0 ? 'Custom' : PRESETS[on].name})`);   //so it shows while the window is closed
+  for (const b of document.querySelectorAll('.xp-open')) b.textContent = 'Advanced algorithm settings' + (on === 0 ? '' : ` (${on < 0 ? 'Custom' : PRESETS[on].name})`);   //so it shows while the window is closed
   $('xpReset').disabled = on === 0;
   //DIAGRAM OFF
   //$('xpTolOut').textContent = `${fmt(xp('xpTol'), 2)}%`;
@@ -1655,16 +1903,20 @@ function todayOn(p) {
   const top = [...ft].sort((x, y) => y[1] - x[1])[0], k = D.subs.findIndex(n => (MERGE[n] || n) === top[0]);
   return `<span class="sw" style="background:${rgbStr(D.sub_colors[k])}"></span>${top[1] < p.ft * 0.95 ? 'mostly ' : ''}${esc(top[0])}`;
 }
+function planSettings() {   //what the sliders say, for planBuilds and the citywide rides
+  const maxFt = xp('xpMax') >= +$('xpMax').max ? Infinity : xp('xpMax') * 5280;
+  return { worth: xp('xpWorth'), upgrade: xp('xpUpgrade'), minFt: Math.min(xp('xpMin'), maxFt), maxFt };
+}
 //a project that adds the missing direction to a one-way lane says so, and for how much of it
 function oneWayNote(p) {
   const x = p.opened.reduce((z, i) => z + segFt(i), 0);
   return !x ? '' : `<br>One-way today${x > p.ft - 50 ? '' : ` for ${stepDist(x)}`}: make it two-way`;
 }
+const endsText = p => p.from >= 0 && p.to >= 0 && p.from !== p.to ? `, ${esc(streetName(p.from))} to ${esc(streetName(p.to))}` : p.from >= 0 ? `, from ${esc(streetName(p.from))}` : p.to >= 0 ? `, to ${esc(streetName(p.to))}` : '';
 function findBuilds() {
   for (const m of buildMarkers) m.remove();
   buildMarkers = [];
-  const max = xp('xpMax') >= +$('xpMax').max ? Infinity : xp('xpMax') * 5280, min = Math.min(xp('xpMin'), max);
-  const plan = planBuilds(expandTrip.A, expandTrip.Z, { worth: xp('xpWorth'), upgrade: xp('xpUpgrade'), minFt: min, maxFt: max });
+  const plan = planBuilds(expandTrip.A, expandTrip.Z, planSettings());
   if (!plan || !plan.projects.length) {
     $('buildInfo').textContent = 'Nothing is worth building at these settings. In the advanced settings, try asking each foot to save less, or allowing shorter projects.';
     $('buildList').innerHTML = '';
@@ -1679,8 +1931,7 @@ function findBuilds() {
   $('buildInfo').innerHTML = `<b>${stepDist(ft)}</b> of protected lane${kinds ? ` (${kinds})` : ''} would make this trip <b>${fmt((1 - pts / expandTrip.pts) * 100)}% lighter</b>: ` +
     `${fmt(pts)} pts instead of ${fmt(expandTrip.pts)}, over ${fmt(t.ft / 5280, 2)} mi${Math.abs(diff) < 50 ? '' : ` (${stepDist(Math.abs(diff))} ${diff < 0 ? 'shorter' : 'longer'})`}.`;
   $('buildList').innerHTML = projects.map((p, k) => {
-    const ends = p.from >= 0 && p.to >= 0 && p.from !== p.to ? `, ${esc(streetName(p.from))} to ${esc(streetName(p.to))}` : p.from >= 0 ? `, from ${esc(streetName(p.from))}` : p.to >= 0 ? `, to ${esc(streetName(p.to))}` : '';
-    return `<li><span class="build-num">${k + 1}</span><div><b>${esc(streetName(p.name))}</b>${ends}<div class="muted">${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Without it: +${fmt(p.saves)} pts</div></div></li>`;
+    return `<li><span class="build-num">${k + 1}</span><div><b>${esc(streetName(p.name))}</b>${endsText(p)}<div class="muted">${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Without it: +${fmt(p.saves)} pts</div></div></li>`;
   }).join('');
   map.getSource('build').setData(lineData(projects.flatMap(p => p.segs.map(i => ({ i })))));
   const today = new Set(expandTrip.pieces.map(p => p.i));   //the new trip is only drawn where it leaves today's route
@@ -1691,13 +1942,216 @@ function findBuilds() {
     return new maplibregl.Marker({ element: el }).setLngLat(mid[mid.length - 1]).addTo(map);
   });
 }
+//---- citywide gaps: random rides, planned in the background by web workers ----
+//each worker loads the network itself and runs the same core as this page: its code is cut out of main() between the two CORE markers,
+//so there is only one copy of it (keep those comments, and don't minify this script). workers get one small batch at a time, and a batch
+//that comes back after the settings changed is thrown away
+const CITY_STARTS = 4, CITY_TOP = 15, CITY_REDRAW_MS = 1500, CITY_WAIT = 500, CITY_LINES = 6000, CITY_MIN_CORNERS = 20, CLOSE_PX = 14;
+const city = { workers: [], run: 0, on: false, key: null, rides: 0, projects: 0, given: 0, batch: 0, seed: 0, target: 0, started: 0, counts: null, openings: null, drawn: 0, timer: 0, markers: [], top: [],
+  shape: null, drawing: null, areaWas: '' };   //the drawn shape, the corners so far while drawing one (null = not drawing), and the area to go back to when that is cancelled
+const citySettings = () => ({ opts: planSettings(), reach: $('cityReach').value ? $('cityReach').value * 5280 : Infinity, target: +$('cityRides').value, area: cityArea() });
+const cityKey = () => JSON.stringify(Object.values(citySettings()), (k, v) => v === Infinity ? 'any' : v);
+const cityArea = () => { const v = $('cityArea').value; return !v ? null : v === 'shape' ? { shape: city.shape } : { boros: v.split(',').map(Number) }; };
+function cityWorker() {
+  const src = main.toString(), core = src.slice(src.indexOf('// ==== CORE START'), src.indexOf('// ==== CORE END'));
+  const code = `self.window = self; importScripts('${location.origin}/src/bike_network/network_format.js');
+loadNycNetwork('${location.origin}/src/bike_network/network.bin.gz').then(D => {
+${core}
+let key = null, survey = null, corners = null;
+onmessage = ({ data: m }) => {
+  if (m.key !== key) { survey = makeSurvey(m.opts); corners = cornersIn(m.area); key = m.key; }
+  const out = { run: m.run, rides: 0, projects: 0, segs: [] };
+  for (let k = 0; k < m.starts; k++) {
+    const b = rideBatch(survey, (m.seed + (m.batch * m.starts + k) * 7919) | 0, m.reach, corners);
+    out.rides += b.rides; out.projects += b.projects; for (const i of b.segs) out.segs.push(i);
+  }
+  out.segs = Int32Array.from(out.segs);
+  postMessage(out, [out.segs.buffer]);
+};
+postMessage('ready');
+}).catch(e => postMessage({ error: String(e && e.message || e) }));`;
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), w = new Worker(url);
+  w.idle = false;
+  const fail = text => { console.error('citywide rides:', text); stopCity(); dropCityWorkers(); $('cityInfo').textContent = "Couldn't run the rides in this browser. Reloading the page may help."; };
+  w.onerror = e => fail(e.message);
+  w.onmessage = ({ data: m }) => {
+    if (m.error) { fail(m.error); return; }
+    w.idle = true;
+    if (m === 'ready') URL.revokeObjectURL(url);
+    else if (m.run === city.run && city.on) {
+      city.rides += m.rides; city.projects += m.projects;
+      city.given -= CITY_STARTS * RIDES_PER_START - m.rides;   //rides that had no way there are made up for
+      for (const i of m.segs) { city.counts[i < 0 ? ~i : i]++; if (i < 0) city.openings[~i]++; }
+      if (city.rides >= city.target) stopCity();
+      else if (!city.rides && city.batch > 100) { stopCity(); $('cityInfo').textContent = 'No ride found a way between the intersections there. Try a bigger area.'; }
+      else if (performance.now() - city.drawn > Math.max(CITY_REDRAW_MS, (performance.now() - city.started) / 6)) showCity();   //less and less often: later on little changes
+      else showCityProgress();
+    }
+    feedCity(w);
+  };
+  return w;
+}
+function feedCity(w) {
+  if (!w.idle || !city.on || city.given >= city.target) return;
+  w.idle = false;
+  city.given += CITY_STARTS * RIDES_PER_START;
+  w.postMessage({ run: city.run, key: city.key, opts: city.opts, reach: city.reach, area: city.area, seed: city.seed, batch: city.batch++, starts: CITY_STARTS });
+}
+function startCity() {
+  clearTimeout(city.timer);
+  clearCity();
+  const { opts, reach, target, area } = citySettings();
+  if (cornersIn(area).length < CITY_MIN_CORNERS) {
+    city.on = false; city.key = cityKey();
+    $('cityRun').textContent = 'Run'; $('cityBar').hidden = true;
+    $('cityInfo').textContent = 'There are too few intersections in that shape. Draw a bigger one.';
+    return;
+  }
+  Object.assign(city, { run: city.run + 1, on: true, key: cityKey(), opts, reach, target, area, rides: 0, projects: 0, given: 0, batch: 0, seed: Math.random() * 2 ** 31 | 0,
+    started: performance.now(), drawn: performance.now(), counts: new Uint32Array(N_SEG), openings: new Uint32Array(N_SEG) });
+  $('cityRun').textContent = 'Stop';
+  $('cityBar').hidden = false; $('cityBar').removeAttribute('value');
+  $('cityInfo').textContent = 'Starting...';
+  //half the cores, so the map stays smooth. each worker holds its own copy of the network, so phones get fewer
+  const small = phone.matches || matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4;
+  const n = Math.max(1, Math.min(small ? 2 : 8, (navigator.hardwareConcurrency || 4) >> 1));
+  while (city.workers.length < n) city.workers.push(cityWorker());
+  for (const w of city.workers) feedCity(w);
+}
+function stopCity() {   //finished, or stopped by the reader: what came in so far stays
+  city.on = false;
+  $('cityRun').textContent = 'Run again';
+  $('cityBar').hidden = true;
+  showCity();
+}
+function dropCityWorkers() { for (const w of city.workers) w.terminate(); city.workers = []; }
+function clearCity() {
+  for (const m of city.markers) m.remove();
+  city.markers = []; city.top = []; city.rides = 0;
+  $('cityList').innerHTML = ''; $('cityInfo').textContent = '';
+  for (const id of ['city', 'cityTop']) map.getSource(id).setData(EMPTY);
+}
+function closeCity() {   //leaving the mode: the workers go too, they take a lot of memory
+  clearTimeout(city.timer);
+  city.on = false; city.key = null; city.run++;
+  if (city.drawing) cancelShape();
+  map.getSource('cityShape').setData(EMPTY);
+  dropCityWorkers(); clearCity();
+  $('cityRun').textContent = 'Run'; $('cityBar').hidden = true;
+}
+//other settings = other suggestions: once rides have been run, any change starts over with new ones
+function citySettingsChanged() {
+  clearTimeout(city.timer);
+  if (mode !== 'city' || city.key === null || city.drawing || cityKey() === city.key) return;
+  city.on = false;
+  city.timer = setTimeout(startCity, CITY_WAIT);
+}
+//the area rides start and end in: the whole city, boroughs, or a shape drawn by clicking its corners on the map
+function showCityArea() {
+  const d = city.drawing, drawn = $('cityArea').value === 'shape';
+  $('cityAreaNote').innerHTML = !d ? 'Rides start and end here, but may pass outside it.' :
+    `<b>${d.length < 3 ? 'Click the map to add corners, at least three.' : 'Add more corners, or click the first one again to finish.'}</b> Press Esc or pick another area to cancel.`;
+  $('cityRedraw').hidden = !drawn || !!d;
+  $('cityDraw').hidden = !d;
+  $('cityFinish').disabled = !d || d.length < 3;
+  $('cityUndo').disabled = !d || !d.length;
+  $('cityRun').disabled = !!d;
+  $('map').classList.toggle('picking', !!d);
+  if (d) map.doubleClickZoom.disable();
+  else setTimeout(() => { if (!city.drawing) map.doubleClickZoom.enable(); }, 500);   //(so a double click on the last corner doesn't zoom)
+  showShape();
+}
+//the outline: closed once it's drawn. while drawing, the corners so far with dots on them, on to the mouse (at) if there is one
+function showShape(at) {
+  const d = city.drawing, pts = d ? (at ? [...d, at] : d) : $('cityArea').value === 'shape' && city.shape || [];
+  const line = pts.length > 2 ? [...pts, pts[0]] : pts;
+  map.getSource('cityShape').setData({ type: 'FeatureCollection', features: [
+    ...(line.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : []),
+    ...(d || []).map((c, i) => ({ type: 'Feature', properties: { first: i === 0 }, geometry: { type: 'Point', coordinates: c } }))] });
+}
+function drawShape() { city.drawing = []; if (city.on) stopCity(); hideTip(); showCityArea(); }
+function cancelShape() {
+  city.drawing = null;
+  if (!city.shape || city.areaWas !== 'shape') $('cityArea').value = city.areaWas;
+  showCityArea();
+  citySettingsChanged();
+}
+function finishShape() {
+  city.shape = city.drawing; city.drawing = null; city.areaWas = 'shape';
+  showCityArea();
+  citySettingsChanged();
+}
+function cityCorner(at, px) {   //a click on the map in citywide mode
+  const d = city.drawing;
+  if (!d) return;
+  const near = c => { const q = map.project(c); return Math.hypot(q.x - px.x, q.y - px.y) <= CLOSE_PX; };
+  if (d.length > 2 && (near(d[0]) || near(d[d.length - 1]))) { finishShape(); return; }   //the first corner again, or a double click on the last
+  if (d.some(near)) return;
+  d.push([at.lng, at.lat]);
+  showCityArea();
+}
+map.on('mousemove', e => { if (city.drawing && city.drawing.length) showShape([e.lngLat.lng, e.lngLat.lat]); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && city.drawing) cancelShape(); });
+$('cityArea').addEventListener('change', () => {
+  if ($('cityArea').value === 'shape' && !city.shape) { drawShape(); return; }
+  city.drawing = null;
+  city.areaWas = $('cityArea').value;
+  showCityArea();
+  citySettingsChanged();
+});
+$('cityRedraw').addEventListener('click', drawShape);
+$('cityFinish').addEventListener('click', finishShape);
+$('cityUndo').addEventListener('click', () => { city.drawing.pop(); showCityArea(); });
+function showCityProgress() {
+  const { rides, target, on } = city, left = (performance.now() - city.started) / 1000 * (target / rides - 1);
+  if (on) $('cityBar').value = rides / target;
+  $('cityInfo').innerHTML = `<b>${fmt(rides)}</b> random rides${on ? ` of ${fmt(target)}, about ${left < 90 ? `${fmt(Math.max(1, left))} s` : `${fmt(left / 60)} min`} left` : ''}. ` +
+    `Each one was given ${fmt(city.projects / rides, 1)} projects on average. The stretches suggested most:`;
+}
+function showCity() {
+  city.drawn = performance.now();
+  const { rides, on } = city;
+  if (!rides) { $('cityInfo').textContent = on ? 'Starting...' : 'Stopped before any ride was done.'; return; }
+  showCityProgress();
+  const top = city.top = topStretches(city.counts, city.openings, city.opts, CITY_TOP);
+  const focused = [...$('cityList').querySelectorAll('button')].indexOf(document.activeElement);
+  $('cityList').innerHTML = top.map((p, k) => `<li><span class="build-num">${k + 1}</span><button type="button" data-k="${k}"><b>${esc(streetName(p.name))}</b>${endsText(p)}` +
+    `<div class="muted">${BORO_NAMES[boroOf(p.segs[0])] ? BORO_NAMES[boroOf(p.segs[0])] + ', ' : ''}${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Suggested to ${fmt(p.rides / rides * 100, 1)}% of rides</div></button></li>`).join('') ||
+    '<li>No ride needed anything built at these settings.</li>';
+  if (focused >= 0 && $('cityList').querySelectorAll('button')[focused]) $('cityList').querySelectorAll('button')[focused].focus();
+  let most = 0;
+  for (const c of city.counts) if (c > most) most = c;
+  const lines = [];
+  for (let i = 0; i < N_SEG; i++) if (city.counts[i] > most * 0.05) lines.push(i);
+  lines.sort((a, b) => city.counts[b] - city.counts[a]);
+  map.getSource('city').setData({ type: 'FeatureCollection', features: lines.slice(0, CITY_LINES).map(i =>
+    ({ type: 'Feature', properties: { share: city.counts[i] / most }, geometry: { type: 'LineString', coordinates: segPath(i) } })) });
+  map.getSource('cityTop').setData(lineData(top.flatMap(p => p.all.map(i => ({ i })))));
+  for (const m of city.markers) m.remove();
+  city.markers = top.map((p, k) => {
+    const mid = clipPath(p.segs[p.segs.length >> 1], 0, 0.5), el = document.createElement('div');
+    el.className = 'build-num'; el.textContent = k + 1;
+    return new maplibregl.Marker({ element: el }).setLngLat(mid[mid.length - 1]).addTo(map);
+  });
+}
+$('cityRun').addEventListener('click', () => city.on ? stopCity() : startCity());
+for (const id of ['cityRides', 'cityReach']) $(id).addEventListener('change', citySettingsChanged);
+$('cityList').addEventListener('click', e => {   //go and see a stretch
+  const b = e.target.closest('button'), p = b && city.top[b.dataset.k];
+  if (!p) return;
+  const box = new maplibregl.LngLatBounds();
+  for (const i of p.all) for (const c of segPath(i)) box.extend(c);
+  const free = phone.matches ? 30 : 60;   //(beside the panel, where that lies over the map)
+  map.fitBounds(box, { padding: { top: free, bottom: free, right: free, left: phone.matches ? free : Math.min($('panel').offsetWidth + 40, map.getContainer().clientWidth / 2) }, maxZoom: 16 });
+});
+if (phone.matches) $('cityRides').value = '10000';
 $('expandToggle').addEventListener('click', () => {
   const open = $('expandBody').hidden;
   $('expandBody').hidden = !open;
   $('expandToggle').setAttribute('aria-expanded', open);
   updateExpand();
 });
-$('xpAdvanced').addEventListener('click', () => $('xpSettings').showModal());
+for (const b of document.querySelectorAll('.xp-open')) b.addEventListener('click', () => $('xpSettings').showModal());
 for (const id of ['xpClose', 'xpDone']) $(id).addEventListener('click', () => $('xpSettings').close());
 $('xpSettings').addEventListener('pointerdown', e => {   //pressing outside the window closes it too
   const r = $('xpSettings').getBoundingClientRect();
@@ -1713,7 +2167,7 @@ $('xpSettings').addEventListener('pointerdown', e => {   //pressing outside the 
   //$('gapRows').querySelector(`[data-row="${b.dataset.row}"][data-k="${b.dataset.k}"]`).focus();   //(the buttons were redrawn)
 //});
 //for (const id of ['xpTol', 'xpRough']) $(id).addEventListener('input', () => { showExpandValues(); showGaps(); });
-const later = fn => () => { showExpandValues(); if (!expandTrip) return; clearTimeout(expandTimer); expandTimer = setTimeout(() => { /* DIAGRAM OFF if (!gapData) findGaps(); */ fn(); }, EXPAND_WAIT); };
+const later = fn => () => { showExpandValues(); citySettingsChanged(); if (!expandTrip) return; clearTimeout(expandTimer); expandTimer = setTimeout(() => { /* DIAGRAM OFF if (!gapData) findGaps(); */ fn(); }, EXPAND_WAIT); };
 //DIAGRAM OFF
 //$('xpPiece').addEventListener('input', later(() => { findGaps(); if (!buildMarkers.length) findBuilds(); }));
 for (const id of ['xpWorth', 'xpUpgrade', 'xpMin', 'xpMax']) $(id).addEventListener('input', later(findBuilds));
@@ -1724,7 +2178,9 @@ showExpandValues();
 function showHint() {
   if (!ready) return;
   $('navSwap').disabled = !navPt.A && !navPt.B;
-  $('hint').innerHTML = mode === 'radius'
+  $('hint').innerHTML = mode === 'city'
+    ? '<b>Citywide gaps.</b> Simulates random rides all over the city, asks what each one would need built, and lists the stretches of street that come up most.'
+    : mode === 'radius'
     ? (pin ? 'Drag the pin, or click somewhere else, to move it. Or press <b>Set start</b> in the route bar above to plan a route.'
            : '<b>Click the map to drop a pin</b> and see how far you can go before feeling uncomfortably low protection from traffic. Drag the pin, or click somewhere else, to move it. To plan a route instead, press <b>Set start</b> or type an address in the route bar above.')
     : armed ? `<b>Click the map to place ${armed === 'A' ? 'the start (A)' : 'the end (B)'}</b>, or type it in the bar above. Press Esc to cancel.`
@@ -1732,24 +2188,30 @@ function showHint() {
   $('navStatus').textContent = mode !== 'nav' ? '' : armed ? `Click the map to place ${armed}` : navPt.A && navPt.B ? '' : 'Pick a point to place';
 }
 
-//switch modes. entering route mode removes the radius pin; leaving it removes A, B and the route
+//switch modes: 'radius', 'nav' (route) or 'city'. each one's pins, route or results are removed on leaving it
 function setMode(m) {
   if (m === mode) return;
+  const was = mode;
   mode = m;
-  if (m === 'nav') {
+  if (was === 'radius') {
     if (marker) marker.remove();
     marker = null; pin = null;
     drawLit(null); map.getSource('snap').setData(EMPTY);
-  } else {
+  } else if (was === 'nav') {
     for (const key of ['A', 'B']) { if (navMarker[key]) navMarker[key].remove(); navMarker[key] = null; navPt[key] = null; clearSearch(key); }
     armed = null;
     clearRoute(); map.getSource('routeSnap').setData(EMPTY);
-  }
+  } else closeCity();
   $('panel').classList.toggle('nav-mode', m === 'nav');
-  $('radiusNum').disabled = $('radiusRange').disabled = m === 'nav';
+  $('panel').classList.toggle('city-mode', m === 'city');
+  $('city').hidden = m !== 'city';
+  for (const l of map.getStyle().layers) if (l.source === 'net') map.setPaintProperty(l.id, 'line-opacity', m === 'city' ? 0.4 : 1);   //so the suggestions stand out
+  $('radiusNum').disabled = $('radiusRange').disabled = m !== 'radius';
   $('radiusMode').disabled = m === 'radius';
+  $('radiusMode').textContent = m === 'city' ? 'Back to single route/radius' : 'Weight radius mode';
   $('clear').textContent = m === 'nav' ? 'Remove points' : 'Remove pin';
   $('stats').textContent = ''; $('classes').innerHTML = '';
+  if (m === 'city') showCityArea();
   showDirections(null);
   syncArmed();
   schedule();
@@ -1923,7 +2385,7 @@ function hideTip() {
 }
 function onHover() {
   hoverQueued = false;
-  if (!ready || !lastMouse || dragging) return;
+  if (!ready || !lastMouse || dragging || city.drawing) return;
   const { lngLat, point } = lastMouse;
   //TEST ONLY: hovering a crossing review point shows what's at that node, level by level (commented out after the review; uncomment all the TEST ONLY blocks to bring the points back)
   //const xf = map.getLayer('xing-pt') && map.getLayoutProperty('xing-pt', 'visibility') !== 'none' ?
@@ -1970,6 +2432,7 @@ function placePin(ll) {
 map.on('click', e => {
   if (!ready || e.originalEvent.target.closest('.maplibregl-marker')) return;
   if (mode === 'radius') { placePin(e.lngLat); return; }
+  if (mode === 'city') { cityCorner(e.lngLat, e.point); return; }
   if (!armed) return;
   const key = armed;
   armed = null;   //one click places one point; press the button again to move it by clicking
@@ -1995,6 +2458,7 @@ $('stats').addEventListener('change', e => {   //"Show shortest route on map"
   $('showShort').focus({ preventScroll: true });   //update() redrew the checkbox; keep keyboard focus on it
 });
 $('radiusMode').addEventListener('click', () => setMode('radius'));
+$('cityMode').addEventListener('click', () => setMode('city'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { armed = null; syncArmed(); } });
 
 $('radiusNum').addEventListener('input', () => { $('radiusRange').value = Math.min(budget(), +$('radiusRange').max); schedule(); });
