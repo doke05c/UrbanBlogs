@@ -97,7 +97,6 @@ title: Bike Network Router
   #panel #expandToggle { width: 100%; text-align: left; font-weight: 600; color: #0a2472; background: none; border: 0; padding: 2px 0; }
   #panel #xpAdvanced { display: block; width: 100%; margin-top: 8px; padding: 8px 0 2px; text-align: left; color: #0a2472; background: none; border: 0; border-top: 1px solid #e4e7ee; }
   #expandToggle::after { content: ' \25B8'; }
-  #xpAdvanced.changed::after { content: ' (changed)'; }
   #expandToggle[aria-expanded="true"]::after { content: ' \25BE'; }
   #expand h4 { margin: 12px 0 3px; font-size: 13px; text-align: left; }
   #expand .muted, #xpSettings .muted { font-size: 11px; }
@@ -111,6 +110,10 @@ title: Bike Network Router
   #xpSettings button:disabled { opacity: 0.5; cursor: default; }
   .xp-head, .xp-foot { display: flex; align-items: center; justify-content: space-between; }
   .xp-foot { margin-top: 18px; }
+  .xp-presets { display: flex; gap: 6px; margin: 12px 0 6px; }
+  #xpSettings .xp-presets button { flex: 1 1 0; padding: 6px 4px; font-size: 12px; border: 1px solid #b9c3da; border-radius: 4px; background: #fff; color: #0a2472; }
+  #xpSettings .xp-presets button[aria-pressed="true"] { background: #0a2472; border-color: #0a2472; color: #fff; font-weight: 600; }
+  #xpPresetNote { min-height: 2.8em; }
   #xpSettings #xpClose { min-width: 36px; padding: 0; margin-right: -10px; border: 0; background: none; font-size: 22px; line-height: 1; color: #555; }
   #xpSettings label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 9px; }
   #xpSettings output { flex: none; font-weight: 600; white-space: nowrap; }
@@ -312,6 +315,8 @@ title: Bike Network Router
   <!-- the expander's settings, in a window of their own. the starting values are the chosen defaults -->
   <dialog id="xpSettings" aria-labelledby="xpTitle">
     <div class="xp-head"><h3 id="xpTitle">Advanced algorithm settings</h3><button type="button" id="xpClose" aria-label="Close">&times;</button></div>
+    <div class="xp-presets" role="group" aria-label="Presets" id="xpPresets"></div>   <!-- filled in from PRESETS -->
+    <div class="muted" id="xpPresetNote" role="status"></div>
     <!-- DIAGRAM OFF: these three only change the diagram
     <h4>Finding gaps</h4>
     <label for="xpTol">Extra distance allowed per 1% of weight saved <output id="xpTolOut"></output></label>
@@ -844,6 +849,73 @@ for (let i = 0; i < N_SEG; i++) {
   CAN_BUILD[i] = LEVEL[i] !== NO_LEVEL && !IMPASSABLE[i] && !FERRY[i] && name && !NOT_A_STREET.test(name) && (HAS_LANE[D.sub[i]] || !RAMP_NAME.test(name)) && !/Ped/.test(D.subs[D.sub[i]]) ? 1 : 0;
 }
 
+//one-way bike lanes that carry on from a two-way protected path: the path shouldn't turn one-way there, so a project may add the
+//missing direction. OPEN_FT[i] = feet along the one-way lane from the two-way path to the start of segment i (Infinity = not open),
+//PATH_END[node] = 1 where the two-way path and the one-way lane meet. made the first time it's needed
+const BOTH_WAYS = i => /\bI\b/.test(D.subs[D.sub[i]]) && Math.max(RAW_WF[i], RAW_WR[i]) < 2.1 * segFt(i);   //class I (or a combo with it) each way
+const STRAIGHT_DEG = 45, BESIDE_FT = 150;
+let OPEN_FT = null, PATH_END = null;
+function findOpenLanes() {
+  OPEN_FT = new Float64Array(N_SEG).fill(Infinity); PATH_END = new Uint8Array(N_NODE);
+  const ok = i => LEVEL[i] !== NO_LEVEL && !IMPASSABLE[i] && !FERRY[i];
+  const oneWay = i => ok(i) && (HAS_LANE[D.sub[i]] || /\bI\b/.test(D.subs[D.sub[i]])) && (RAW_WF[i] === Infinity) !== (RAW_WR[i] === Infinity);
+  const heading = (i, node) => {   //leaving the node along segment i
+    const a = NF[i] === node ? COFF[i] : COFF[i + 1] - 2, b = NF[i] === node ? a + 2 : a - 2;
+    return Math.atan2(XY[b + 1] - XY[a + 1], (XY[b] - XY[a]) * COS_LAT) * 180 / Math.PI;
+  };
+  const turn = (i, j, node) => { const d = Math.abs(heading(i, node) - heading(j, node)) % 360; return Math.abs(180 - d); };   //0 = straight on
+  const onward = (i, node, test) => {   //the segment that carries on from i past the node: the same street first, then the straightest
+    let best = -1, bestAt = Infinity;
+    for (let a = HEAD[node]; a < HEAD[node + 1]; a++) {
+      const j = ARCS[a] >> 1, t = turn(i, j, node);
+      if (j === i || t >= STRAIGHT_DEG || !ok(j) || !test(j)) continue;
+      const at = t + (D.name[j] === D.name[i] ? 0 : 360);
+      if (at < bestAt) { bestAt = at; best = j; }
+    }
+    return best;
+  };
+  //on a divided street the other direction is on the roadway across from it, so nothing is missing
+  if (!GRID) GRID = buildGrid();
+  const { x0, y0, CS, NX, NY, START, PI, PJ } = GRID, tol = BESIDE_FT / FT_PER_DEG_LAT;
+  const cell = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / CS)));
+  const hasOtherSide = i => {
+    const mid = clipPath(i, 0, 0.5);
+    if (!mid) return false;
+    const q = mid[mid.length - 1], x = q[0] * COS_LAT, y = q[1], way = RAW_WF[i] === Infinity ? 1 : -1;
+    const s = COFF[i], e = COFF[i + 1] - 2;
+    let hx = (XY[e] - XY[s]) * COS_LAT * way, hy = (XY[e + 1] - XY[s + 1]) * way;   //the missing direction
+    const h = Math.hypot(hx, hy) || 1; hx /= h; hy /= h;
+    for (let cy = cell(y - tol, y0, NY); cy <= cell(y + tol, y0, NY); cy++) for (let cx = cell(x - tol, x0, NX); cx <= cell(x + tol, x0, NX); cx++) {
+      const c = cy * NX + cx;
+      for (let k = START[c]; k < START[c + 1]; k++) {
+        const j = PI[k], b = PJ[k], a = b - 2;
+        if (j === i || !ok(j) || (D.name[j] !== D.name[i] && !HAS_LANE[D.sub[j]] && !/\bI\b/.test(D.subs[D.sub[j]]))) continue;
+        const ax = XY[a] * COS_LAT, ay = XY[a + 1], dx = XY[b] * COS_LAT - ax, dy = XY[b + 1] - ay, L = Math.hypot(dx, dy);
+        if (!L) continue;
+        const along = (dx * hx + dy * hy) / L;
+        if (Math.abs(along) < 0.87 || (along > 0 ? RAW_WF : RAW_WR)[j] === Infinity) continue;   //not parallel, or not that way
+        const u = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (L * L)));
+        const gx = ax + u * dx - x, gy = ay + u * dy - y, away = Math.hypot(gx, gy);
+        if (away <= tol && Math.abs(gx * hx + gy * hy) <= away / 2) return true;   //beside it, not the next block of the same street
+      }
+    }
+    return false;
+  };
+  for (let i = 0; i < N_SEG; i++) {
+    if (!oneWay(i)) continue;
+    for (const start of [NF[i], NT[i]]) {
+      if (onward(i, start, BOTH_WAYS) < 0) continue;
+      //follow the lane away from the path for as long as it stays one-way with nothing on the other side
+      for (let j = i, node = start, ft = 0; j >= 0 && ft < OPEN_FT[j] && !hasOtherSide(j);) {
+        if (j === i) PATH_END[start] = 1;
+        OPEN_FT[j] = ft; ft += segFt(j);
+        node = NF[j] === node ? NT[j] : NF[j];
+        j = onward(j, node, BOTH_WAYS) >= 0 ? -1 : onward(j, node, oneWay);
+      }
+    }
+  }
+}
+
 //the part of a route between two distances along it (ft ridden)
 function cutRoute(pieces, from, to) {
   const out = [];
@@ -891,21 +963,37 @@ const gapFlags = (g, tol, rough) => ({ detour: g.longer >= GAP_MIN_LONGER && g.l
 //what to build: class I lanes, on streets without a lane and in place of class II / III ones. replacing has its own, lower bar (`upgrade`
 //instead of `worth`): class II is already 2 pts per ft, so class I can never save more than 1 there.
 //the route is searched again, this time allowed to turn any street into a class I lane for an extra `worth` / `upgrade` pts per
-//foot, so it only does that where each new foot saves more than that. the stretches it picks become projects (one street each).
+//foot (and to add the missing direction to a one-way lane that carries on from a two-way path, see findOpenLanes), so it only does that where each new foot saves more than that. the stretches it picks become projects (one street each).
 //ones shorter than minFt are dropped, longer ones than maxFt cut to the part that helps most, and the route searched again with what is left.
-//returns { projects: [{ name, segs, ft, saves, from, to }], route: { pieces }, pts }; saves = how much heavier the trip gets without that project
+//returns { projects: [{ name, segs, opened (the segs among them that go from one-way to two-way), ft, saves, from, to }], route: { pieces }, pts }; saves = how much heavier the trip gets without that project
 const CROSSING_FT = 60;   //shorter than this is only the width of a crossing, never a project of its own
+const TRAFFIC_PER_FT = D.multipliers[3];
 const BUILT_PER_FT = D.multipliers[0], JOIN_FT = 300;   //stretches of one street this close together are one project
 const ALL_BUILDABLE = [];
 for (let i = 0; i < N_SEG; i++) if (CAN_BUILD[i]) ALL_BUILDABLE.push(i);
-function builtCosts(segs, extra) {   //extra(i) = pts per ft added on segment i
+function builtCosts(segs, extra, open = []) {   //extra(i, opened) = pts per ft added on segment i
   const f = WF.slice(), r = WR.slice();
   for (const i of segs) {
-    const c = segFt(i) * (BUILT_PER_FT + extra(i));
-    if (f[i] !== Infinity && c < f[i]) f[i] = c;   //(a one-way street stays one-way)
+    const c = segFt(i) * (BUILT_PER_FT + extra(i, false));
+    if (f[i] !== Infinity && c < f[i]) f[i] = c;   //(a one-way street stays one-way, unless it's in `open`)
     if (r[i] !== Infinity && c < r[i]) r[i] = c;
   }
+  for (const i of open) {   //one-way lanes made two-way: the direction that's missing today
+    const c = segFt(i) * (BUILT_PER_FT + extra(i, true));
+    if (WF[i] === Infinity) f[i] = c; else if (WR[i] === Infinity) r[i] = c;
+  }
   return [f, r];
+}
+//the parts of projects that open a one-way lane, without those that don't lead back to the two-way path through other opened parts
+function attachedParts(groups) {
+  const left = new Set(groups.flatMap(g => g.parts.filter(p => p.open))), on = new Set(), good = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of left) if ([NF[p.i], NT[p.i]].some(n => on.has(n) || PATH_END[n])) {
+      on.add(NF[p.i]).add(NT[p.i]); good.add(p); left.delete(p); grew = true;
+    }
+  }
+  return good;
 }
 function crossStreet(node, name) {   //a street crossing `name` at this node, for "from X to Y". -1 = none
   let found = -1;
@@ -919,10 +1007,13 @@ function crossStreet(node, name) {   //a street crossing `name` at this node, fo
 }
 function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
   minFt = Math.max(minFt, CROSSING_FT);
-  const bar = i => HAS_LANE[D.sub[i]] ? upgrade : worth, need = g => g.parts.reduce((z, p) => z + p.ft * bar(p.i), 0);
-  let segs = ALL_BUILDABLE, projects = [];
+  if (!OPEN_FT) findOpenLanes();
+  //(there is no lane today in the direction a one-way lane is missing, so adding it has to earn as much as a new lane)
+  const bar = (i, opened) => HAS_LANE[D.sub[i]] && !opened ? upgrade : worth, need = g => g.parts.reduce((z, p) => z + p.ft * bar(p.i, p.open), 0);
+  let segs = ALL_BUILDABLE, projects = [], open = [];
+  for (let i = 0; i < N_SEG; i++) if (OPEN_FT[i] === 0 || (OPEN_FT[i] < Infinity && OPEN_FT[i] + segFt(i) <= maxFt)) open.push(i);   //no further from the path than the longest project
   for (let round = 0; round < 8; round++) {
-    const costs = builtCosts(segs, bar), r = shortestPath(A, Z, ...costs);
+    const costs = builtCosts(segs, bar, open), r = shortestPath(A, Z, ...costs);
     if (!r) return null;
     const groups = [];
     let pos = 0;
@@ -931,7 +1022,8 @@ function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
       if (ft > 0.5 && now - costs[p.rev ? 1 : 0][p.i] > 0.5) {   //cheaper than today = built
         let g = groups[groups.length - 1];
         if (!g || g.name !== D.name[p.i] || pos - g.end > JOIN_FT) groups.push(g = { name: D.name[p.i], parts: [], ft: 0 });
-        g.parts.push({ i: p.i, rev: p.rev, ft: segFt(p.i), gain: now - segFt(p.i) * BUILT_PER_FT });
+        const opened = now === Infinity;   //can't be ridden that way today: counted as riding in traffic, only to compare blocks with each other
+        g.parts.push({ i: p.i, rev: p.rev, open: opened, ft: segFt(p.i), gain: (opened ? segFt(p.i) * TRAFFIC_PER_FT : now) - segFt(p.i) * BUILT_PER_FT });
         g.ft += segFt(p.i); g.end = pos + ft;
       }
       pos += ft;
@@ -949,12 +1041,22 @@ function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
       g.parts = g.parts.slice(best.x, best.y + 1); g.ft = best.ft; changed = true;
     }
     projects = projects.filter(g => g.ft >= minFt || !(changed = true));
+    const good = attachedParts(projects);
+    for (const g of projects) {
+      const keep = g.parts.filter(p => !p.open || good.has(p));
+      if (keep.length < g.parts.length) { g.parts = keep; g.ft = keep.reduce((z, p) => z + p.ft, 0); changed = true; }
+    }
+    projects = projects.filter(g => g.ft >= minFt || !(changed = true));
     segs = projects.flatMap(g => g.parts.map(p => p.i));
+    open = projects.flatMap(g => g.parts.filter(p => p.open).map(p => p.i));
     if (!changed || !segs.length) break;
   }
   //the trip a rider would take once everything is built, and what each project adds to it. any that no longer earn their length go
   for (;;) {
-    const ride = list => shortestPath(A, Z, ...builtCosts(list.flatMap(g => g.parts.map(p => p.i)), () => 0));
+    const good = attachedParts(projects), n = projects.length;   //(a project that went may have been the link to the two-way path)
+    projects = projects.filter(g => g.parts.every(p => !p.open || good.has(p)));
+    if (projects.length < n) continue;
+    const ride = list => shortestPath(A, Z, ...builtCosts(list.flatMap(g => g.parts.map(p => p.i)), () => 0, list.flatMap(g => g.parts.filter(p => p.open).map(p => p.i))));
     const route = ride(projects);
     if (!route) return null;
     for (const g of projects) g.saves = ride(projects.filter(h => h !== g)).cost - route.cost;
@@ -963,7 +1065,7 @@ function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
     if (weak.length) { const drop = new Set(weak.slice(0, Math.ceil(weak.length / 2))); projects = projects.filter(g => !drop.has(g)); continue; }
     return { route, pts: route.cost, projects: projects.map(g => {
       const p = g.parts[0], q = g.parts[g.parts.length - 1];
-      return { name: g.name, segs: g.parts.map(x => x.i), ft: g.ft, saves: g.saves, from: crossStreet(p.rev ? NT[p.i] : NF[p.i], g.name), to: crossStreet(q.rev ? NF[q.i] : NT[q.i], g.name) };
+      return { name: g.name, segs: g.parts.map(x => x.i), opened: g.parts.filter(x => x.open).map(x => x.i), ft: g.ft, saves: g.saves, from: crossStreet(p.rev ? NT[p.i] : NF[p.i], g.name), to: crossStreet(q.rev ? NF[q.i] : NT[q.i], g.name) };
     }) };
   }
 }
@@ -1488,10 +1590,26 @@ function updateExpand() {
   /* DIAGRAM OFF $('gapInfo').textContent = */ $('buildInfo').textContent = 'Checking...';
   expandTimer = setTimeout(() => { /* DIAGRAM OFF findGaps(); */ findBuilds(); }, EXPAND_WAIT);
 }
+//ready-made settings for the four sliders. the first is the default (the sliders start there). xpMax at its highest = any length
+const PRESETS = [
+  { name: 'Corridor Builder', note: 'Builds whole stretches of street, and readily replaces painted lanes. Lightens trips the most.', xpWorth: 1, xpUpgrade: 0.5, xpMin: 880, xpMax: 3 },
+  { name: 'Budget Hawk', note: 'Builds only where each foot pays off the most.', xpWorth: 5, xpUpgrade: 3, xpMin: 440, xpMax: 1 },
+  { name: 'Gap Filler', note: 'Many small repairs at the worst spots, a quarter mile at most.', xpWorth: 3, xpUpgrade: 1.5, xpMin: 0, xpMax: 0.25 },
+];
+const PRESET_SLIDERS = ['xpWorth', 'xpUpgrade', 'xpMin', 'xpMax'];
+$('xpPresets').innerHTML = PRESETS.map((p, k) => `<button type="button" data-preset="${k}">${esc(p.name)}</button>`).join('');
+$('xpPresets').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  for (const id of PRESET_SLIDERS) $(id).value = PRESETS[b.dataset.preset][id];
+  updateExpand();
+});
 function showExpandValues() {
-  const changed = [...document.querySelectorAll('#xpSettings input')].some(el => el.value !== el.defaultValue);
-  $('xpAdvanced').classList.toggle('changed', changed);   //so settings left changed are noticed while the window is closed
-  $('xpReset').disabled = !changed;
+  const on = PRESETS.findIndex(p => PRESET_SLIDERS.every(id => xp(id) === p[id]));   //-1 = moved by hand
+  for (const b of $('xpPresets').children) b.setAttribute('aria-pressed', +b.dataset.preset === on);
+  $('xpPresetNote').textContent = on < 0 ? 'Custom: the sliders were moved by hand. Pick a preset to go back to one.' : PRESETS[on].note;
+  $('xpAdvanced').textContent = 'Advanced algorithm settings' + (on === 0 ? '' : ` (${on < 0 ? 'Custom' : PRESETS[on].name})`);   //so it shows while the window is closed
+  $('xpReset').disabled = on === 0;
   //DIAGRAM OFF
   //$('xpTolOut').textContent = `${fmt(xp('xpTol'), 2)}%`;
   //$('xpRoughOut').textContent = `${fmt(xp('xpRough'), 1)} pts per ft`;
@@ -1537,6 +1655,11 @@ function todayOn(p) {
   const top = [...ft].sort((x, y) => y[1] - x[1])[0], k = D.subs.findIndex(n => (MERGE[n] || n) === top[0]);
   return `<span class="sw" style="background:${rgbStr(D.sub_colors[k])}"></span>${top[1] < p.ft * 0.95 ? 'mostly ' : ''}${esc(top[0])}`;
 }
+//a project that adds the missing direction to a one-way lane says so, and for how much of it
+function oneWayNote(p) {
+  const x = p.opened.reduce((z, i) => z + segFt(i), 0);
+  return !x ? '' : `<br>One-way today${x > p.ft - 50 ? '' : ` for ${stepDist(x)}`}: make it two-way`;
+}
 function findBuilds() {
   for (const m of buildMarkers) m.remove();
   buildMarkers = [];
@@ -1549,12 +1672,15 @@ function findBuilds() {
     return;
   }
   const { projects, route, pts } = plan, t = routeTotals(route.pieces), ft = projects.reduce((z, p) => z + p.ft, 0), diff = t.ft - expandTrip.ft;
-  const replaced = projects.flatMap(p => p.segs).reduce((z, i) => z + (HAS_LANE[D.sub[i]] ? segFt(i) : 0), 0);
-  $('buildInfo').innerHTML = `<b>${stepDist(ft)}</b> of protected lane${replaced > 50 ? ` (${replaced > ft - 50 ? 'all' : stepDist(replaced)} replacing Class II or III)` : ''} would make this trip <b>${fmt((1 - pts / expandTrip.pts) * 100)}% lighter</b>: ` +
+  const opened = new Set(projects.flatMap(p => p.opened)), openedFt = [...opened].reduce((z, i) => z + segFt(i), 0);   //one-way lanes made two-way
+  const replaced = projects.flatMap(p => p.segs).reduce((z, i) => z + (HAS_LANE[D.sub[i]] && !opened.has(i) ? segFt(i) : 0), 0);
+  const share = (x, what) => x > 50 || x > ft - 50 ? `${x > ft - 50 ? 'all' : stepDist(x)} ${what}` : '';
+  const kinds = [share(replaced, 'replacing Class II or III'), share(openedFt, 'making one-way lanes two-way')].filter(Boolean).join(', ');
+  $('buildInfo').innerHTML = `<b>${stepDist(ft)}</b> of protected lane${kinds ? ` (${kinds})` : ''} would make this trip <b>${fmt((1 - pts / expandTrip.pts) * 100)}% lighter</b>: ` +
     `${fmt(pts)} pts instead of ${fmt(expandTrip.pts)}, over ${fmt(t.ft / 5280, 2)} mi${Math.abs(diff) < 50 ? '' : ` (${stepDist(Math.abs(diff))} ${diff < 0 ? 'shorter' : 'longer'})`}.`;
   $('buildList').innerHTML = projects.map((p, k) => {
     const ends = p.from >= 0 && p.to >= 0 && p.from !== p.to ? `, ${esc(streetName(p.from))} to ${esc(streetName(p.to))}` : p.from >= 0 ? `, from ${esc(streetName(p.from))}` : p.to >= 0 ? `, to ${esc(streetName(p.to))}` : '';
-    return `<li><span class="build-num">${k + 1}</span><div><b>${esc(streetName(p.name))}</b>${ends}<div class="muted">${stepDist(p.ft)}, now ${todayOn(p)}<br>Without it: +${fmt(p.saves)} pts</div></div></li>`;
+    return `<li><span class="build-num">${k + 1}</span><div><b>${esc(streetName(p.name))}</b>${ends}<div class="muted">${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Without it: +${fmt(p.saves)} pts</div></div></li>`;
   }).join('');
   map.getSource('build').setData(lineData(projects.flatMap(p => p.segs.map(i => ({ i })))));
   const today = new Set(expandTrip.pieces.map(p => p.i));   //the new trip is only drawn where it leaves today's route
