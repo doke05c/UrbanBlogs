@@ -2233,7 +2233,12 @@ function setMode(m) {
   $('radiusMode').textContent = m === 'city' ? 'Back to single route/radius' : 'Weight radius mode';
   $('clear').textContent = m === 'nav' ? 'Remove points' : 'Remove pin';
   $('stats').textContent = ''; $('classes').innerHTML = '';
-  if (m === 'city') showCityArea();
+  if (m === 'city') {
+    //after a reload Firefox brings back the area that was picked, but a drawn shape is gone by then
+    if ($('cityArea').value === 'shape' && !city.shape) $('cityArea').value = '';
+    city.areaWas = $('cityArea').value;
+    showCityArea();
+  }
   showDirections(null);
   syncArmed();
   schedule();
