@@ -129,6 +129,9 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
   .gap-key i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
   */
   #panel #cityMode { display: block; width: 100%; margin: -8px 0 12px; }
+  #panel .city-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  #panel #cityOutside { flex: none; min-width: 78px; margin: 0; }
+  #panel #cityOutside[aria-checked="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
   #panel.city-mode .radius-ctl, #panel.city-mode #clear, #panel.city-mode #intro, #panel.city-mode #aboutToggle, #panel.city-mode #cityMode, #city[hidden], #cityBar[hidden], #cityRedraw[hidden], #cityDraw[hidden] { display: none; }
   #city label { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
   #city select { font: inherit; font-size: 12px; padding: 4px 6px; }
@@ -328,6 +331,8 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
       <div class="muted" id="cityAreaNote" role="status"></div>
       <button type="button" id="cityRedraw" hidden>Draw again</button>
       <div id="cityDraw" hidden><button type="button" id="cityFinish">Finish</button> <button type="button" id="cityUndo">Undo corner</button></div>
+      <div class="city-switch"><span id="cityOutsideLabel">Consider rides outside of area</span> <button type="button" id="cityOutside" role="switch" aria-checked="false" aria-labelledby="cityOutsideLabel" aria-describedby="cityOutsideNote">Disabled</button></div>
+      <div class="muted" id="cityOutsideNote"></div>
       <button type="button" id="cityRun">Run</button>
       <button type="button" id="cityAdvanced" class="xp-open" aria-haspopup="dialog">Advanced algorithm settings</button>
       <progress id="cityBar" max="1" value="0" aria-label="Rides done" hidden></progress>
@@ -1203,7 +1208,7 @@ function makeSurvey(opts) {
 
 //one batch of random rides: returns how many had a way there, how many projects they were given, and the segments of all those projects
 //in one list (a segment appears once for every ride it was suggested to, as ~i when it was to open a one-way lane). reachFt = the furthest apart the ends may be, as the crow flies.
-//corners = the intersections they may be at (see cornersIn). the ride itself may leave that area
+//corners = the intersections they may be at (see cornersIn). the ride itself may pass outside them
 function rideBatch(survey, seed, reachFt, corners) {
   const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const A = corners[rnd() * corners.length | 0], [ax, ay] = nodeAt(A);
@@ -1220,13 +1225,20 @@ function rideBatch(survey, seed, reachFt, corners) {
   }
   return { rides, projects, segs };
 }
-//the intersections in an area: { boros: [borough numbers] } or { shape: [[lng, lat] of each corner of a polygon] }, null = everywhere
+//the intersections in an area (see countsIn), null = all of them
 function cornersIn(area) {
   if (!CORNERS) CORNERS = findCorners();
-  if (!area) return CORNERS;
-  return CORNERS.filter(n => {
-    if (area.boros) return area.boros.includes(boroOf(ARCS[HEAD[n]] >> 1));
-    return inShape(nodeAt(n), area.shape);
+  return !area ? CORNERS : CORNERS.filter(n => area.boros ? area.boros.includes(boroOf(ARCS[HEAD[n]] >> 1)) : inShape(nodeAt(n), area.shape));
+}
+//the counts (see topStretches) of the streets in an area only, 0 for the others. area = { boros: [borough numbers] } or { shape: [[lng, lat] of
+//each corner of a polygon] }, null = everywhere. a street is in a shape when the middle of its block is
+function countsIn(counts, area) {
+  if (!area) return counts;
+  return counts.map((c, i) => {
+    if (!c) return 0;
+    if (area.boros) return area.boros.includes(boroOf(i)) ? c : 0;
+    const a = COFF[i], b = COFF[i + 1] - 2;
+    return inShape([(XY[a] + XY[b]) / 2, (XY[a + 1] + XY[b + 1]) / 2], area.shape) ? c : 0;
   });
 }
 //inside = a line going east from the point crosses the outline an odd number of times
@@ -1942,12 +1954,14 @@ function findBuilds() {
 //each worker loads the network itself and runs the same core as this page: its code is cut out of main() between the two CORE markers,
 //so there is only one copy of it (keep those comments, and don't minify this script). workers get one small batch at a time, and a batch
 //that comes back after the settings changed is thrown away
-const CITY_STARTS = 4, CITY_TOP = 15, CITY_REDRAW_MS = 1500, CITY_WAIT = 500, CITY_LINES = 6000, CITY_MIN_CORNERS = 20, CLOSE_PX = 14;
+const CITY_STARTS = 4, CITY_TOP = 15, CITY_REDRAW_MS = 1500, CITY_WAIT = 500, CITY_LINES = 6000, CITY_FEW = 50, CITY_MIN_CORNERS = 20, CLOSE_PX = 14;
 const city = { workers: [], run: 0, on: false, key: null, rides: 0, projects: 0, given: 0, batch: 0, seed: 0, target: 0, started: 0, counts: null, openings: null, drawn: 0, timer: 0, markers: [], top: [],
   shape: null, drawing: null, areaWas: '' };   //the drawn shape, the corners so far while drawing one (null = not drawing), and the area to go back to when that is cancelled
-const citySettings = () => ({ opts: planSettings(), reach: $('cityReach').value ? $('cityReach').value * 5280 : Infinity, target: +$('cityRides').value, area: cityArea() });
+const citySettings = () => ({ opts: planSettings(), reach: $('cityReach').value ? $('cityReach').value * 5280 : Infinity, target: +$('cityRides').value, area: ridesOutside() ? null : cityArea() });
+const ridesOutside = () => $('cityOutside').getAttribute('aria-checked') === 'true';
 const cityKey = () => JSON.stringify(Object.values(citySettings()), (k, v) => v === Infinity ? 'any' : v);
-const cityArea = () => { const v = $('cityArea').value; return !v ? null : v === 'shape' ? { shape: city.shape } : { boros: v.split(',').map(Number) }; };
+//streets outside the area are never ranked. rides start and end inside it, unless the reader turns on rides outside of it: then every area can use the same rides
+const cityArea = () => { const v = city.drawing ? city.areaWas : $('cityArea').value; return !v ? null : v === 'shape' ? { shape: city.shape } : { boros: v.split(',').map(Number) }; };
 function cityWorker() {
   const src = main.toString(), core = src.slice(src.indexOf('// ==== CORE START'), src.indexOf('// ==== CORE END'));
   const code = `self.window = self; importScripts('${location.origin}/src/bike_network/network_format.js');
@@ -1979,7 +1993,7 @@ postMessage('ready');
       city.given -= CITY_STARTS * RIDES_PER_START - m.rides;   //rides that had no way there are made up for
       for (const i of m.segs) { city.counts[i < 0 ? ~i : i]++; if (i < 0) city.openings[~i]++; }
       if (city.rides >= city.target) stopCity();
-      else if (!city.rides && city.batch > 100) { stopCity(); $('cityInfo').textContent = 'No ride found a way between the intersections there. Try a bigger area.'; }
+      else if (!city.rides && city.batch > 100) { stopCity(); $('cityInfo').textContent = 'No ride found a way at these settings.'; }
       else if (performance.now() - city.drawn > Math.max(CITY_REDRAW_MS, (performance.now() - city.started) / 6)) showCity();   //less and less often: later on little changes
       else showCityProgress();
     }
@@ -2000,7 +2014,7 @@ function startCity() {
   if (cornersIn(area).length < CITY_MIN_CORNERS) {
     city.on = false; city.key = cityKey();
     $('cityRun').textContent = 'Run'; $('cityBar').hidden = true;
-    $('cityInfo').textContent = 'There are too few intersections in that shape. Draw a bigger one.';
+    $('cityInfo').textContent = 'There are too few intersections in that shape for rides of its own. Draw a bigger one, or consider rides outside of it.';
     return;
   }
   Object.assign(city, { run: city.run + 1, on: true, key: cityKey(), opts, reach, target, area, rides: 0, projects: 0, given: 0, batch: 0, seed: Math.random() * 2 ** 31 | 0,
@@ -2038,20 +2052,19 @@ function closeCity() {   //leaving the mode: the workers go too, they take a lot
 //other settings = other suggestions: once rides have been run, any change starts over with new ones
 function citySettingsChanged() {
   clearTimeout(city.timer);
-  if (mode !== 'city' || city.key === null || city.drawing || cityKey() === city.key) return;
-  city.on = false;
-  city.timer = setTimeout(startCity, CITY_WAIT);
+  if (mode !== 'city' || city.key === null || cityKey() === city.key) return;
+  city.timer = setTimeout(startCity, CITY_WAIT);   //(until then the old run goes on, so a change that is taken back costs nothing)
 }
-//the area rides start and end in: the whole city, boroughs, or a shape drawn by clicking its corners on the map
+//the area whose streets are ranked: the whole city, boroughs, or a shape drawn by clicking its corners on the map
 function showCityArea() {
   const d = city.drawing, drawn = $('cityArea').value === 'shape';
-  $('cityAreaNote').innerHTML = !d ? 'Rides start and end here, but may pass outside it.' :
+  $('cityAreaNote').innerHTML = !d ? ($('cityArea').value ? 'Only streets in this area are ranked.' : '') :
     `<b>${d.length < 3 ? 'Click the map to add corners, at least three.' : 'Add more corners, or click the first one again to finish.'}</b> Press Esc or pick another area to cancel.`;
+  $('cityOutsideNote').textContent = !cityArea() ? 'Only matters once you pick an area.' : ridesOutside() ? 'Rides can start and end anywhere in the city.' : 'Rides start and end in the area, but may pass outside it.';
   $('cityRedraw').hidden = !drawn || !!d;
   $('cityDraw').hidden = !d;
   $('cityFinish').disabled = !d || d.length < 3;
   $('cityUndo').disabled = !d || !d.length;
-  $('cityRun').disabled = !!d;
   $('map').classList.toggle('picking', !!d);
   if (d) map.doubleClickZoom.disable();
   else setTimeout(() => { if (!city.drawing) map.doubleClickZoom.enable(); }, 500);   //(so a double click on the last corner doesn't zoom)
@@ -2065,17 +2078,21 @@ function showShape(at) {
     ...(line.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : []),
     ...(d || []).map((c, i) => ({ type: 'Feature', properties: { first: i === 0 }, geometry: { type: 'Point', coordinates: c } }))] });
 }
-function drawShape() { city.drawing = []; if (city.on) stopCity(); hideTip(); showCityArea(); }
+//another area: the same rides, other streets. unless rides have to stay in the area: then new ones
+function rankAgain() {
+  citySettingsChanged();
+  if (city.rides && cityKey() === city.key) showCity();
+}
+function drawShape() { city.drawing = []; hideTip(); showCityArea(); }
 function cancelShape() {
   city.drawing = null;
   if (!city.shape || city.areaWas !== 'shape') $('cityArea').value = city.areaWas;
   showCityArea();
-  citySettingsChanged();
 }
 function finishShape() {
   city.shape = city.drawing; city.drawing = null; city.areaWas = 'shape';
   showCityArea();
-  citySettingsChanged();
+  rankAgain();
 }
 function cityCorner(at, px) {   //a click on the map in citywide mode
   const d = city.drawing;
@@ -2093,6 +2110,13 @@ $('cityArea').addEventListener('change', () => {
   city.drawing = null;
   city.areaWas = $('cityArea').value;
   showCityArea();
+  rankAgain();
+});
+$('cityOutside').addEventListener('click', () => {
+  const on = !ridesOutside();
+  $('cityOutside').setAttribute('aria-checked', on);
+  $('cityOutside').textContent = on ? 'Enabled' : 'Disabled';
+  showCityArea();
   citySettingsChanged();
 });
 $('cityRedraw').addEventListener('click', drawShape);
@@ -2101,27 +2125,29 @@ $('cityUndo').addEventListener('click', () => { city.drawing.pop(); showCityArea
 function showCityProgress() {
   const { rides, target, on } = city, left = (performance.now() - city.started) / 1000 * (target / rides - 1);
   if (on) $('cityBar').value = rides / target;
-  $('cityInfo').innerHTML = `<b>${fmt(rides)}</b> random rides${on ? ` of ${fmt(target)}, about ${left < 90 ? `${fmt(Math.max(1, left))} s` : `${fmt(left / 60)} min`} left` : ''}. ` +
-    `Each one was given ${fmt(city.projects / rides, 1)} projects on average. The stretches suggested most:`;
+  $('cityInfo').innerHTML = `<b>${fmt(rides)}</b> random rides${city.area ? ' within this area' : ''}${on ? ` of ${fmt(target)}, about ${left < 90 ? `${fmt(Math.max(1, left))} s` : `${fmt(left / 60)} min`} left` : ''}. ` +
+    `Each one was given ${fmt(city.projects / rides, 1)} projects on average. The stretches suggested most${cityArea() ? ' in this area' : ''}:`;
 }
 function showCity() {
   city.drawn = performance.now();
   const { rides, on } = city;
   if (!rides) { $('cityInfo').textContent = on ? 'Starting...' : 'Stopped before any ride was done.'; return; }
   showCityProgress();
-  const top = city.top = topStretches(city.counts, city.openings, city.opts, CITY_TOP);
+  const area = cityArea(), counts = countsIn(city.counts, area);
+  const top = city.top = topStretches(counts, city.openings, city.opts, CITY_TOP);
+  if (!on && top.length && top[0].rides < CITY_FEW) $('cityInfo').innerHTML += '<div class="muted">Few rides came through here, so the order is rough. Run more rides for a firmer one.</div>';
   const focused = [...$('cityList').querySelectorAll('button')].indexOf(document.activeElement);
   $('cityList').innerHTML = top.map((p, k) => `<li><span class="build-num">${k + 1}</span><button type="button" data-k="${k}"><b>${esc(streetName(p.name))}</b>${endsText(p)}` +
-    `<div class="muted">${BORO_NAMES[boroOf(p.segs[0])] ? BORO_NAMES[boroOf(p.segs[0])] + ', ' : ''}${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Suggested to ${fmt(p.rides / rides * 100, 1)}% of rides</div></button></li>`).join('') ||
-    '<li>No ride needed anything built at these settings.</li>';
+    `<div class="muted">${BORO_NAMES[boroOf(p.segs[0])] ? BORO_NAMES[boroOf(p.segs[0])] + ', ' : ''}${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Suggested to ${fmt(Math.max(1, p.rides))} rides (${p.rides / rides < 0.001 ? 'under 0.1' : fmt(p.rides / rides * 100, 1)}%)</div></button></li>`).join('') ||
+    `<li>No ride needed anything built ${area ? 'in this area' : 'at these settings'}.</li>`;
   if (focused >= 0 && $('cityList').querySelectorAll('button')[focused]) $('cityList').querySelectorAll('button')[focused].focus();
   let most = 0;
-  for (const c of city.counts) if (c > most) most = c;
+  for (const c of counts) if (c > most) most = c;
   const lines = [];
-  for (let i = 0; i < N_SEG; i++) if (city.counts[i] > most * 0.05) lines.push(i);
-  lines.sort((a, b) => city.counts[b] - city.counts[a]);
+  for (let i = 0; i < N_SEG; i++) if (counts[i] > most * 0.05) lines.push(i);
+  lines.sort((a, b) => counts[b] - counts[a]);
   map.getSource('city').setData({ type: 'FeatureCollection', features: lines.slice(0, CITY_LINES).map(i =>
-    ({ type: 'Feature', properties: { share: city.counts[i] / most }, geometry: { type: 'LineString', coordinates: segPath(i) } })) });
+    ({ type: 'Feature', properties: { share: counts[i] / most }, geometry: { type: 'LineString', coordinates: segPath(i) } })) });
   map.getSource('cityTop').setData(lineData(top.flatMap(p => p.all.map(i => ({ i })))));
   for (const m of city.markers) m.remove();
   city.markers = top.map((p, k) => {
@@ -2130,7 +2156,7 @@ function showCity() {
     return new maplibregl.Marker({ element: el }).setLngLat(mid[mid.length - 1]).addTo(map);
   });
 }
-$('cityRun').addEventListener('click', () => city.on ? stopCity() : startCity());
+$('cityRun').addEventListener('click', () => { clearTimeout(city.timer); if (city.on) stopCity(); else startCity(); });
 for (const id of ['cityRides', 'cityReach']) $(id).addEventListener('change', citySettingsChanged);
 $('cityList').addEventListener('click', e => {   //go and see a stretch
   const b = e.target.closest('button'), p = b && city.top[b.dataset.k];
