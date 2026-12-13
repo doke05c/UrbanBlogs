@@ -115,6 +115,7 @@ title: Bike Network Router
   #xpSettings label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 9px; }
   #xpSettings output { flex: none; font-weight: 600; white-space: nowrap; }
   #xpSettings input[type=range] { box-sizing: border-box; position: relative; display: block; width: 100%; height: 2px; margin: 12px 0 14px; }
+  /* DIAGRAM OFF
   .gap-row { display: flex; gap: 2px; margin-top: 3px; }
   #panel .gap-row button { flex: 1 1 0; min-width: 0; min-height: 0; height: 15px; padding: 0; border: 0; border-radius: 2px; background: var(--gap-fine); }
   #panel .gap-row button[aria-pressed="true"] { outline: 2px solid #0a2472; outline-offset: 1px; z-index: 1; }
@@ -123,6 +124,7 @@ title: Bike Network Router
   #panel .gap-detour.gap-rough, #panel .gap-row .gap-detour.gap-rough { background: linear-gradient(135deg, var(--gap-detour) 50%, var(--gap-rough) 50%); }
   .gap-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; font-size: 11px; }
   .gap-key i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
+  */
   #buildList { list-style: none; margin: 6px 0 0; padding: 0; }
   #buildList li { display: flex; gap: 8px; margin: 0; padding: 6px 0; border-top: 1px solid #e4e7ee; }
   .build-num { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 4px;
@@ -187,7 +189,8 @@ title: Bike Network Router
     #panel:not(.show-intro) #intro { display: none; }
     #panel input[type=number] { font-size: 16px; padding: 4px 6px; height: auto; }   /* below 16px, iOS Safari zooms in on focus */
     #panel button { min-height: 36px; padding: 6px 14px; }
-    #panel .gap-row button { height: 24px; }
+    /* DIAGRAM OFF
+    #panel .gap-row button { height: 24px; } */
     #map-legend { padding: 8px 10px; max-width: calc(100% - 64px); }
     #legendToggle { pointer-events: auto; cursor: pointer; margin: 0; min-height: 28px; }
     #legendToggle::after { content: ' \25B8'; }
@@ -290,11 +293,13 @@ title: Bike Network Router
     <section id="expand" hidden>
       <button type="button" id="expandToggle" aria-expanded="false" aria-controls="expandBody">Find gaps in this route</button>
       <div id="expandBody" hidden>
+        <!-- DIAGRAM OFF: the gap diagram (and its halo on the map) is hidden: too heavy for most readers. search for 'DIAGRAM OFF' to find every part of it
         <h4>Where it falls short</h4>
         <div class="muted">A to B, left to right. Each row cuts the route into smaller pieces. Pick a piece to see it on the map.</div>
         <div id="gapRows"></div>
         <div class="gap-key"><span><i class="gap-detour"></i>Long detour</span><span><i class="gap-rough"></i>Uncomfortable in traffic</span><span><i class="gap-detour gap-rough"></i>Both</span></div>
         <div id="gapInfo" role="status"></div>
+        -->
         <h4>What to build</h4>
         <div id="buildInfo" role="status"></div>
         <ol id="buildList"></ol>
@@ -307,6 +312,7 @@ title: Bike Network Router
   <!-- the expander's settings, in a window of their own. the starting values are the chosen defaults -->
   <dialog id="xpSettings" aria-labelledby="xpTitle">
     <div class="xp-head"><h3 id="xpTitle">Advanced algorithm settings</h3><button type="button" id="xpClose" aria-label="Close">&times;</button></div>
+    <!-- DIAGRAM OFF: these three only change the diagram
     <h4>Finding gaps</h4>
     <label for="xpTol">Extra distance allowed per 1% of weight saved <output id="xpTolOut"></output></label>
     <input type="range" id="xpTol" min="0.25" max="3" step="0.25" value="1">
@@ -314,6 +320,7 @@ title: Bike Network Router
     <input type="range" id="xpRough" min="1.5" max="7" step="0.5" value="2">
     <label for="xpPiece">Smallest piece to check <output id="xpPieceOut"></output></label>
     <input type="range" id="xpPiece" min="0.1" max="1" step="0.05" value="0.2">
+    -->
     <h4>Choosing what to build</h4>
     <label for="xpWorth">Each foot with no lane today must save <output id="xpWorthOut"></output></label>
     <input type="range" id="xpWorth" min="0.5" max="6.5" step="0.5" value="1">
@@ -825,11 +832,16 @@ function routeSteps(pieces) {
 //---- expander (route mode): where the lowest-weight route falls short, and which streets would fix it with a protected lane ----
 const segFt = i => SEG_LEN[i] * FT_PER_DEG_LAT;
 //streets that could get a protected lane: ordinary streets that can be biked today. not paths, bridges, ramps, highways or the ferry
-const NOT_A_STREET = /PATH|PTH|GREENWAY|BRIDGE(?! STREET| PLAZA)|\bBR\b|BRDG|ESPLANADE|TRAIL|PROMENADE|BOARDWALK|WALK\b|OVPS|OVERPASS|ALLEY|DRIVEWAY|CONNECTOR|TUNNEL|RAMP|ENTRANCE|EXIT|EXPRESSWAY|EXPWY|\bET\b|\bEN\b/;
+const NOT_A_STREET = /PATH|PTH|GREENWAY|BRIDGE(?! STREET| PLAZA)|\bBR\b|BRDG|ESPLANADE|TRAIL|PROMENADE|BOARDWALK|WALK\b|OVPS|OVERPASS|ALLEY|DRIVEWAY|CONNECTOR/;
+//a ramp or highway by name. one that already has a bike lane is fine: its lane can be upgraded (Borinquen Pl's westbound lane is named after a BQE exit)
+const RAMP_NAME = /TUNNEL|RAMP|ENTRANCE|EXIT|EXPRESSWAY|EXPWY|\bET\b|\bEN\b/;
+const HAS_LANE = D.subs.map(n => /\bIII?\b/.test(n));   //by class: class II, class III and the combos with them
 const CAN_BUILD = new Uint8Array(N_SEG);
 for (let i = 0; i < N_SEG; i++) {
   const name = D.names[D.name[i]].trim();
-  CAN_BUILD[i] = !IMPASSABLE[i] && !FERRY[i] && name && !NOT_A_STREET.test(name) && !/Ped/.test(D.subs[D.sub[i]]) ? 1 : 0;
+  //a divided street also has a center line (NO_LEVEL) besides its roadways. lanes go on the roadways: a project on the center line
+  //would sit beside the lane that is already there
+  CAN_BUILD[i] = LEVEL[i] !== NO_LEVEL && !IMPASSABLE[i] && !FERRY[i] && name && !NOT_A_STREET.test(name) && (HAS_LANE[D.sub[i]] || !RAMP_NAME.test(name)) && !/Ped/.test(D.subs[D.sub[i]]) ? 1 : 0;
 }
 
 //the part of a route between two distances along it (ft ridden)
@@ -882,10 +894,10 @@ const gapFlags = (g, tol, rough) => ({ detour: g.longer >= GAP_MIN_LONGER && g.l
 //foot, so it only does that where each new foot saves more than that. the stretches it picks become projects (one street each).
 //ones shorter than minFt are dropped, longer ones than maxFt cut to the part that helps most, and the route searched again with what is left.
 //returns { projects: [{ name, segs, ft, saves, from, to }], route: { pieces }, pts }; saves = how much heavier the trip gets without that project
+const CROSSING_FT = 60;   //shorter than this is only the width of a crossing, never a project of its own
 const BUILT_PER_FT = D.multipliers[0], JOIN_FT = 300;   //stretches of one street this close together are one project
 const ALL_BUILDABLE = [];
 for (let i = 0; i < N_SEG; i++) if (CAN_BUILD[i]) ALL_BUILDABLE.push(i);
-const HAS_LANE = D.subs.map(n => /\bIII?\b/.test(n));   //by class: class II, class III and the combos with them
 function builtCosts(segs, extra) {   //extra(i) = pts per ft added on segment i
   const f = WF.slice(), r = WR.slice();
   for (const i of segs) {
@@ -906,6 +918,7 @@ function crossStreet(node, name) {   //a street crossing `name` at this node, fo
   return found;
 }
 function planBuilds(A, Z, { worth, upgrade, minFt, maxFt }) {
+  minFt = Math.max(minFt, CROSSING_FT);
   const bar = i => HAS_LANE[D.sub[i]] ? upgrade : worth, need = g => g.parts.reduce((z, p) => z + p.ft * bar(p.i), 0);
   let segs = ALL_BUILDABLE, projects = [];
   for (let round = 0; round < 8; round++) {
@@ -1014,6 +1027,7 @@ function spellOutBoro(query) {
 }
 //returns null when the text isn't two streets (so it's an address or a place), otherwise the places where they meet,
 //best first: [{lng, lat, names: [nameA, nameB], boro}], empty when they never do
+const CORNER_SPOTS_FT = 250;   //...and these are all the spots of it a route may start or end at (see bestCorners)
 const SAME_CORNER_FT = 400;   //a divided street crosses another one twice; that's still one intersection
 function findIntersections(query) {
   const { text, boro } = splitBoro(query);
@@ -1053,7 +1067,34 @@ function findIntersections(query) {
   const out = [];
   for (const h of hits.filter(h => Math.floor(h.rank / 10) === top).sort((x, y) => x.rank - y.rank || (x.boro || 9) - (y.boro || 9) || x.extra - y.extra))
     if (!out.some(o => Math.hypot((o.lng - h.lng) * COS_LAT, o.lat - h.lat) * FT_PER_DEG_LAT < SAME_CORNER_FT)) out.push(h);
+  //where a street has more than one roadway the two meet at several spots. the route picks the best of them
+  for (const h of out) h.spots = hits.filter(o => o.rank === h.rank && Math.hypot((o.lng - h.lng) * COS_LAT, o.lat - h.lat) * FT_PER_DEG_LAT < CORNER_SPOTS_FT).map(o => ({ lng: o.lng, lat: o.lat }));
   return out;
+}
+//an intersection of divided streets is several spots (one per roadway), and which of them is easiest depends on where the trip goes.
+//As / Zs: the snapped spots each end may use. returns the pair that gives the lowest-weight route, or null when there is none.
+//each foot between a spot and the pin (distFt) counts as 1 pt, so a spot further off is only used when it really saves something
+function bestCorners(As, Zs) {
+  if (As.length === 1 && Zs.length === 1) return [As[0], Zs[0]];
+  const dist = new Float64Array(N_NODE).fill(Infinity), from = new Int32Array(N_NODE), h = new MinHeap();   //from: which of As reached the node
+  const part = (i, f, w) => w !== Infinity ? f * w : f * segFt(i) < CORNER_FT ? 0 : Infinity;   //(as in shortestPath)
+  const relax = (n, d, k) => { if (d < dist[n]) { dist[n] = d; from[n] = k; h.push(d, n); } };
+  As.forEach((s, k) => { relax(NT[s.seg], s.distFt + part(s.seg, 1 - s.t, WF[s.seg]), k); relax(NF[s.seg], s.distFt + part(s.seg, s.t, WR[s.seg]), k); });
+  const ends = new Map();   //node -> [[spot, cost from there]]
+  for (const z of Zs) for (const [n, c] of [[NF[z.seg], part(z.seg, z.t, WF[z.seg])], [NT[z.seg], part(z.seg, 1 - z.t, WR[z.seg])]])
+    if (c !== Infinity) { if (!ends.has(n)) ends.set(n, []); ends.get(n).push([z, z.distFt + c]); }
+  let best = Infinity, pair = null;
+  while (h.size) {
+    const u = h.pop(), d = h.topKey;
+    if (d > dist[u]) continue;
+    if (d >= best) break;
+    for (const [z, c] of ends.get(u) || []) if (d + c < best) { best = d + c; pair = [As[from[u]], z]; }
+    for (let a = HEAD[u]; a < HEAD[u + 1]; a++) {
+      const arc = ARCS[a], i = arc >> 1, w = arc & 1 ? WR[i] : WF[i];
+      if (w !== Infinity) relax(arc & 1 ? NF[i] : NT[i], d + w, from[u]);
+    }
+  }
+  return pair;
 }
 // ==== CORE END ====
 
@@ -1097,6 +1138,15 @@ function snapPoint(p, pick) {
   const options = snapOptions(p.lng, p.lat, NO_SNAP);   //only streets you can actually bike
   return options.length ? { ...(options.find(s => snapKey(s) === pick) || options[0]), options } : null;
 }
+//the spots a route may use for a point found by intersection: one per roadway of a divided street. otherwise just where it snapped
+function cornerSnaps(p, sn) {
+  if (!p.spots || p.spots.length < 2) return [sn];
+  p.snaps = p.snaps || p.spots.map(q => {
+    const s = snapPoint(q, null);
+    return s && { ...s, distFt: Math.hypot((s.lon - p.lng) * COS_LAT, s.lat - p.lat) * FT_PER_DEG_LAT };
+  }).filter(Boolean);
+  return p.snaps.length ? p.snaps : [sn];
+}
 const besideText = (s, from) => {   //'above' / 'below' relative to another street at the same spot
   const a = LEVEL[s.seg], b = LEVEL[from.seg];
   return a === b || a === NO_LEVEL || b === NO_LEVEL ? '' : a > b ? ', above' : ', below';
@@ -1112,8 +1162,9 @@ let ready = false, pin = null, marker = null, queued = false, dragging = false, 
 //armed: which route point the next map click places ('A', 'B' or null). only the Set start / Set end buttons arm it
 const NAV_BLUE = '#0a2472';
 const BUILD_PURPLE = '#6a1b9a';
-const GAP_COLORS = { detour: '#e6007a', rough: '#f2a900', fine: '#d9e0ec' };   //flagged pieces, in the panel and on the map alike
-for (const k in GAP_COLORS) document.documentElement.style.setProperty(`--gap-${k}`, GAP_COLORS[k]);
+//DIAGRAM OFF
+//const GAP_COLORS = { detour: '#e6007a', rough: '#f2a900', fine: '#d9e0ec' };   //flagged pieces, in the panel and on the map alike
+//for (const k in GAP_COLORS) document.documentElement.style.setProperty(`--gap-${k}`, GAP_COLORS[k]);
 let mode = 'radius', armed = null;
 const snapPick = { A: null, B: null, pin: null };   //street the reader switched each point to, if any (see snapPoint)
 const navPt = { A: null, B: null }, navMarker = { A: null, B: null };   //{lng, lat} and their draggable markers
@@ -1140,7 +1191,7 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
     if (x < west) west = x; if (x > east) east = x; if (y < south) south = y; if (y > north) north = y;
   }
   map.addSource('net', { type: 'vector', tiles: [location.origin + '/src/bike_network/tiles/{z}/{x}/{y}.pbf'], maxzoom: 15, bounds: [west, south, east, north] });
-  for (const id of ['lit', 'hover', 'snap', 'route', 'routeShort', 'routeSnap', 'gap', 'build', 'buildRoute']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
+  for (const id of ['lit', 'hover', 'snap', 'route', 'routeShort', 'routeSnap', /* DIAGRAM OFF 'gap', */ 'build', 'buildRoute']) map.addSource(id, { type: 'geojson', data: EMPTY, maxzoom: 15, tolerance: 0.5 });
 
   const addLine = (id, source, paint, filter) => {
     const layer = { id, type: 'line', source, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint };
@@ -1161,16 +1212,17 @@ mapLoaded.then(() => {   //(the map was created above, before the network finish
   addLine('route-glow-outer', 'route', { 'line-color': NAV_BLUE, 'line-width': 30, 'line-blur': 18, 'line-opacity': 0.4 });
   addLine('route-glow-mid',   'route', { 'line-color': NAV_BLUE, 'line-width': 12, 'line-blur': 6,  'line-opacity': 0.7 });
   for (const k of CLASS_ORDER) addLine(`route-${k}`, 'route', { 'line-color': rgbStr(D.sub_colors[k]), 'line-width': widthExpr(k, 1.7) }, ['==', ['get', 'k'], k]);
-  //route mode, "Find gaps": the flagged pieces (halo in the panel's colors), where the trip would go instead once everything is built (thin purple), and the streets to build (thick purple)
-  //solid, so the colors match the panel's. a piece that is both gets one color along each side
-  const gapPx = f => ['interpolate', ['linear'], ['zoom'], 10, 12 * f, 14, 18 * f, 18, 30 * f];
-  const gapLine = (id, kind, color, share, offset) => {
-    map.addLayer({ id, type: 'line', source: 'gap', filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round' },
-      paint: { 'line-color': color, 'line-width': gapPx(share), 'line-offset': gapPx(offset) } }, `route-${CLASS_ORDER[0]}`);   //under the route itself, so its class colors stay readable
-  };
-  for (const kind of ['fine', 'rough', 'detour']) gapLine(`gap-${kind}`, kind, GAP_COLORS[kind], 1, 0);
-  gapLine('gap-both-detour', 'both', GAP_COLORS.detour, 0.5, -0.25);
-  gapLine('gap-both-rough', 'both', GAP_COLORS.rough, 0.5, 0.25);
+  //route mode, "Find gaps": where the trip would go instead once everything is built (thin purple), and the streets to build (thick purple)
+  //DIAGRAM OFF
+  ////solid, so the colors match the panel's. a piece that is both gets one color along each side
+  //const gapPx = f => ['interpolate', ['linear'], ['zoom'], 10, 12 * f, 14, 18 * f, 18, 30 * f];
+  //const gapLine = (id, kind, color, share, offset) => {
+    //map.addLayer({ id, type: 'line', source: 'gap', filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round' },
+      //paint: { 'line-color': color, 'line-width': gapPx(share), 'line-offset': gapPx(offset) } }, `route-${CLASS_ORDER[0]}`);   //under the route itself, so its class colors stay readable
+  //};
+  //for (const kind of ['fine', 'rough', 'detour']) gapLine(`gap-${kind}`, kind, GAP_COLORS[kind], 1, 0);
+  //gapLine('gap-both-detour', 'both', GAP_COLORS.detour, 0.5, -0.25);
+  //gapLine('gap-both-rough', 'both', GAP_COLORS.rough, 0.5, 0.25);
   addLine('build-route', 'buildRoute', { 'line-color': BUILD_PURPLE, 'line-width': 2.5 });
   addLine('build-edge', 'build', { 'line-color': '#ffffff', 'line-width': 11 });
   addLine('build', 'build', { 'line-color': BUILD_PURPLE, 'line-width': 7 });
@@ -1304,10 +1356,14 @@ function clearRoute() { map.getSource('route').setData(EMPTY); map.getSource('ro
 function updateRoute() {
   setLegendCompact(!!(navPt.A || navPt.B));
   const snaps = {}, snapFeatures = [];
+  for (const key of ['A', 'B']) if (navPt[key]) snaps[key] = snapPoint(navPt[key], snapPick[key]);
+  if (snaps.A && snaps.B) {
+    const spots = key => snapPick[key] ? [snaps[key]] : cornerSnaps(navPt[key], snaps[key]);   //(a street the reader switched to is kept)
+    const pair = bestCorners(spots('A'), spots('B'));
+    if (pair) [snaps.A, snaps.B] = pair;
+  }
   for (const key of ['A', 'B']) {
-    const p = navPt[key];
-    if (!p) continue;
-    const sn = snaps[key] = snapPoint(p, snapPick[key]);
+    const p = navPt[key], sn = snaps[key];
     if (!sn) continue;
     snapFeatures.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.lng, p.lat], [sn.lon, sn.lat]] } },
                       { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [sn.lon, sn.lat] } });
@@ -1400,10 +1456,10 @@ const placeDirections = () => $(phone.matches ? 'panel' : 'stage').appendChild($
 phone.addEventListener('change', placeDirections);
 placeDirections();
 
-//route mode, "Find gaps in this route": the gap check and the projects for the route on screen. the searches take a moment, so they
+//route mode, "Find gaps in this route": the projects for the route on screen (and the gap check, while the diagram is on). the searches take a moment, so they
 //wait until the points and sliders have been still for EXPAND_WAIT ms
 const EXPAND_WAIT = 250;
-let expandTrip = null, expandTimer = 0, gapData = null, gapPick = null, buildMarkers = [];   //expandTrip: { A, Z, pieces, ft, pts } of the route shown
+let expandTrip = null, expandTimer = 0, /* DIAGRAM OFF gapData = null, gapPick = null, */ buildMarkers = [];   //expandTrip: { A, Z, pieces, ft, pts } of the route shown
 const xp = id => parseFloat($(id).value);
 const lineData = list => {
   const lines = list.map(({ i, a = 0, b = 1 }) => clipPath(i, a, b)).filter(p => p && p.length >= 2);
@@ -1411,11 +1467,12 @@ const lineData = list => {
 };
 function clearExpand() {
   clearTimeout(expandTimer);
-  gapData = gapPick = null;
-  for (const id of ['gap', 'build', 'buildRoute']) map.getSource(id).setData(EMPTY);
+  //DIAGRAM OFF
+  //gapData = gapPick = null;
+  for (const id of [/* DIAGRAM OFF 'gap', */ 'build', 'buildRoute']) map.getSource(id).setData(EMPTY);
   for (const m of buildMarkers) m.remove();
   buildMarkers = [];
-  for (const id of ['gapRows', 'gapInfo', 'buildInfo', 'buildList']) $(id).innerHTML = '';
+  for (const id of [/* DIAGRAM OFF 'gapRows', 'gapInfo', */ 'buildInfo', 'buildList']) $(id).innerHTML = '';
 }
 function setExpandTrip(trip) {   //null = no route on screen
   const same = (p, q) => p.seg === q.seg && p.t === q.t;
@@ -1428,49 +1485,51 @@ function updateExpand() {
   showExpandValues();
   clearExpand();
   if (!expandTrip || $('expandBody').hidden) return;
-  $('gapInfo').textContent = $('buildInfo').textContent = 'Checking...';
-  expandTimer = setTimeout(() => { findGaps(); findBuilds(); }, EXPAND_WAIT);
+  /* DIAGRAM OFF $('gapInfo').textContent = */ $('buildInfo').textContent = 'Checking...';
+  expandTimer = setTimeout(() => { /* DIAGRAM OFF findGaps(); */ findBuilds(); }, EXPAND_WAIT);
 }
 function showExpandValues() {
   const changed = [...document.querySelectorAll('#xpSettings input')].some(el => el.value !== el.defaultValue);
   $('xpAdvanced').classList.toggle('changed', changed);   //so settings left changed are noticed while the window is closed
   $('xpReset').disabled = !changed;
-  $('xpTolOut').textContent = `${fmt(xp('xpTol'), 2)}%`;
-  $('xpRoughOut').textContent = `${fmt(xp('xpRough'), 1)} pts per ft`;
-  $('xpPieceOut').textContent = `${fmt(xp('xpPiece'), 2)} mi`;
+  //DIAGRAM OFF
+  //$('xpTolOut').textContent = `${fmt(xp('xpTol'), 2)}%`;
+  //$('xpRoughOut').textContent = `${fmt(xp('xpRough'), 1)} pts per ft`;
+  //$('xpPieceOut').textContent = `${fmt(xp('xpPiece'), 2)} mi`;
   $('xpWorthOut').textContent = `${fmt(xp('xpWorth'), 1)} pts`;
   $('xpUpgradeOut').textContent = `${fmt(xp('xpUpgrade'), 2)} pts`;
   $('xpMinOut').textContent = xp('xpMin') ? `${fmt(xp('xpMin'))} ft` : 'any';
   $('xpMaxOut').textContent = xp('xpMax') >= +$('xpMax').max ? 'any' : `${fmt(xp('xpMax'), 2)} mi`;
 }
-function findGaps() {
-  gapData = gapRows(expandTrip.pieces, xp('xpPiece') * 5280);
-  gapPick = null;
-  showGaps();
-}
-//color the pieces by the current tolerances (no searching, so this follows the sliders directly)
-function showGaps() {
-  if (!gapData) return;
-  const flags = g => gapFlags(g, xp('xpTol'), xp('xpRough')), bad = g => { const f = flags(g); return f.detour || f.rough; };
-  $('gapRows').innerHTML = gapData.map((row, r) => `<div class="gap-row">` + row.map((g, k) => {
-    const f = flags(g), what = f.detour && f.rough ? 'long detour and uncomfortable in traffic' : f.detour ? 'long detour' : f.rough ? 'uncomfortable in traffic' : 'fine';
-    return `<button type="button" data-row="${r}" data-k="${k}" aria-pressed="${gapPick === g}" aria-label="Piece ${g.part} of ${g.parts}: ${what}" class="${f.detour ? 'gap-detour' : ''} ${f.rough ? 'gap-rough' : ''}"></button>`;
-  }).join('') + '</div>').join('');
-  const all = gapData.flat(), count = all.filter(bad).length;
-  if (gapPick) {
-    const g = gapPick, f = flags(g), pct = x => `${fmt(x * 100)}%`;
-    $('gapInfo').innerHTML = `<b>${g.parts === 1 ? 'Whole route' : `Piece ${g.part} of ${g.parts}`}</b>, ${stepDist(g.ft)}, averaging ${fmt(g.perFt, 1)} pts per ft${f.rough ? ' <b>(uncomfortable in traffic)</b>' : ''}. ` +
-      (g.longer < 0.005 ? 'It is already the shortest way.' : `<b>${pct(g.longer)} longer</b> than the shortest way, for <b>${pct(g.saved)} less weight</b>${f.detour ? ' <b>(long detour)</b>' : ''}.`);
-  } else $('gapInfo').textContent = count ? `${count} of ${all.length} pieces flagged.` : 'Nothing flagged at these settings.';
-  //on the map: the picked piece, or else the smallest flagged ones (a flagged piece with a flagged piece inside it is left to that one)
-  const inside = (g, h) => h.parts > g.parts && Math.floor((h.part - 1) * g.parts / h.parts) === g.part - 1;
-  const draw = gapPick ? [gapPick] : all.filter(g => bad(g) && !all.some(h => bad(h) && inside(g, h)));
-  map.getSource('gap').setData({ type: 'FeatureCollection', features: draw.map(g => {
-    const f = flags(g), line = [];   //one line in travel order, so the two colors of a 'both' piece keep to their sides
-    for (const { i, a, b, rev } of g.pieces) { const c = clipPath(i, a, b); if (c) line.push(...(rev ? c.reverse() : c)); }
-    return { type: 'Feature', properties: { kind: f.detour && f.rough ? 'both' : f.detour ? 'detour' : f.rough ? 'rough' : 'fine' }, geometry: { type: 'LineString', coordinates: line } };
-  }).filter(f => f.geometry.coordinates.length >= 2) });
-}
+//DIAGRAM OFF
+//function findGaps() {
+  //gapData = gapRows(expandTrip.pieces, xp('xpPiece') * 5280);
+  //gapPick = null;
+  //showGaps();
+//}
+////color the pieces by the current tolerances (no searching, so this follows the sliders directly)
+//function showGaps() {
+  //if (!gapData) return;
+  //const flags = g => gapFlags(g, xp('xpTol'), xp('xpRough')), bad = g => { const f = flags(g); return f.detour || f.rough; };
+  //$('gapRows').innerHTML = gapData.map((row, r) => `<div class="gap-row">` + row.map((g, k) => {
+    //const f = flags(g), what = f.detour && f.rough ? 'long detour and uncomfortable in traffic' : f.detour ? 'long detour' : f.rough ? 'uncomfortable in traffic' : 'fine';
+    //return `<button type="button" data-row="${r}" data-k="${k}" aria-pressed="${gapPick === g}" aria-label="Piece ${g.part} of ${g.parts}: ${what}" class="${f.detour ? 'gap-detour' : ''} ${f.rough ? 'gap-rough' : ''}"></button>`;
+  //}).join('') + '</div>').join('');
+  //const all = gapData.flat(), count = all.filter(bad).length;
+  //if (gapPick) {
+    //const g = gapPick, f = flags(g), pct = x => `${fmt(x * 100)}%`;
+    //$('gapInfo').innerHTML = `<b>${g.parts === 1 ? 'Whole route' : `Piece ${g.part} of ${g.parts}`}</b>, ${stepDist(g.ft)}, averaging ${fmt(g.perFt, 1)} pts per ft${f.rough ? ' <b>(uncomfortable in traffic)</b>' : ''}. ` +
+      //(g.longer < 0.005 ? 'It is already the shortest way.' : `<b>${pct(g.longer)} longer</b> than the shortest way, for <b>${pct(g.saved)} less weight</b>${f.detour ? ' <b>(long detour)</b>' : ''}.`);
+  //} else $('gapInfo').textContent = count ? `${count} of ${all.length} pieces flagged.` : 'Nothing flagged at these settings.';
+  ////on the map: the picked piece, or else the smallest flagged ones (a flagged piece with a flagged piece inside it is left to that one)
+  //const inside = (g, h) => h.parts > g.parts && Math.floor((h.part - 1) * g.parts / h.parts) === g.part - 1;
+  //const draw = gapPick ? [gapPick] : all.filter(g => bad(g) && !all.some(h => bad(h) && inside(g, h)));
+  //map.getSource('gap').setData({ type: 'FeatureCollection', features: draw.map(g => {
+    //const f = flags(g), line = [];   //one line in travel order, so the two colors of a 'both' piece keep to their sides
+    //for (const { i, a, b, rev } of g.pieces) { const c = clipPath(i, a, b); if (c) line.push(...(rev ? c.reverse() : c)); }
+    //return { type: 'Feature', properties: { kind: f.detour && f.rough ? 'both' : f.detour ? 'detour' : f.rough ? 'rough' : 'fine' }, geometry: { type: 'LineString', coordinates: line } };
+  //}).filter(f => f.geometry.coordinates.length >= 2) });
+//}
 //what a project's street has today: its class colors, most common first ('mostly' when there are others)
 function todayOn(p) {
   const ft = new Map();
@@ -1518,17 +1577,19 @@ $('xpSettings').addEventListener('pointerdown', e => {   //pressing outside the 
   const r = $('xpSettings').getBoundingClientRect();
   if (e.target === $('xpSettings') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('xpSettings').close();
 });
-$('gapRows').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  const g = gapData[b.dataset.row][b.dataset.k];
-  gapPick = gapPick === g ? null : g;   //the same one again = back to all
-  showGaps();
-  $('gapRows').querySelector(`[data-row="${b.dataset.row}"][data-k="${b.dataset.k}"]`).focus();   //(the buttons were redrawn)
-});
-for (const id of ['xpTol', 'xpRough']) $(id).addEventListener('input', () => { showExpandValues(); showGaps(); });
-const later = fn => () => { showExpandValues(); if (!expandTrip) return; clearTimeout(expandTimer); expandTimer = setTimeout(() => { if (!gapData) findGaps(); fn(); }, EXPAND_WAIT); };
-$('xpPiece').addEventListener('input', later(() => { findGaps(); if (!buildMarkers.length) findBuilds(); }));
+//DIAGRAM OFF
+//$('gapRows').addEventListener('click', e => {
+  //const b = e.target.closest('button');
+  //if (!b) return;
+  //const g = gapData[b.dataset.row][b.dataset.k];
+  //gapPick = gapPick === g ? null : g;   //the same one again = back to all
+  //showGaps();
+  //$('gapRows').querySelector(`[data-row="${b.dataset.row}"][data-k="${b.dataset.k}"]`).focus();   //(the buttons were redrawn)
+//});
+//for (const id of ['xpTol', 'xpRough']) $(id).addEventListener('input', () => { showExpandValues(); showGaps(); });
+const later = fn => () => { showExpandValues(); if (!expandTrip) return; clearTimeout(expandTimer); expandTimer = setTimeout(() => { /* DIAGRAM OFF if (!gapData) findGaps(); */ fn(); }, EXPAND_WAIT); };
+//DIAGRAM OFF
+//$('xpPiece').addEventListener('input', later(() => { findGaps(); if (!buildMarkers.length) findBuilds(); }));
 for (const id of ['xpWorth', 'xpUpgrade', 'xpMin', 'xpMax']) $(id).addEventListener('input', later(findBuilds));
 $('xpReset').addEventListener('click', () => { for (const el of document.querySelectorAll('#xpSettings input')) el.value = el.defaultValue; updateExpand(); });
 showExpandValues();
@@ -1583,7 +1644,7 @@ function syncArmed() {
 
 function placeNav(key, ll, keepSearch) {   //keepSearch: the point comes from the address search, so leave its text there
   if (!keepSearch) clearSearch(key);
-  navPt[key] = { lng: ll.lng, lat: ll.lat };
+  navPt[key] = { lng: ll.lng, lat: ll.lat, spots: ll.spots };   //spots: only from the intersection search
   snapPick[key] = null;
   if (!navMarker[key]) {
     const el = document.createElement('div');
@@ -1696,7 +1757,7 @@ async function runSearch(key) {
   let hits, problem = 'Nothing found in New York City. Try adding the borough, or click the map instead.';
   const corners = findIntersections(query);
   if (corners) {
-    hits = corners.slice(0, MAX_MATCHES).map(c => ({ lng: c.lng, lat: c.lat,
+    hits = corners.slice(0, MAX_MATCHES).map(c => ({ lng: c.lng, lat: c.lat, spots: c.spots,
       label: c.names.map(streetName).join(' & ') + (c.boro ? ', ' + BORO_NAMES[c.boro] : '') }));
     problem = "Those two streets don't meet on this map. Check the spelling, or click the map instead.";
   } else {
