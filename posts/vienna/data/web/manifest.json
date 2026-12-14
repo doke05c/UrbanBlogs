@@ -3,7 +3,8 @@
  "files": {
   "walk": "bin/walk.ef2077abb0f3.bin.gz",
   "transit": "bin/transit.066d05c1dd06.bin.gz",
-  "boundary": "bin/boundary.a0fedec66ad5.geojson"
+  "boundary": "bin/boundary.a0fedec66ad5.geojson",
+  "newpaths": "bin/newpaths.099286e1e9a3.bin.gz"
  },
  "osm_timestamp": "2026-11-18T05:53:59Z",
  "gtfs": {
@@ -40,6 +41,25 @@
   "sunday": {
    "date": "2026-11-22",
    "trips": 24700
+  }
+ },
+ "newPaths": {
+  "branch": "model",
+  "commit": "cdf4e3bede8f14e9fb685b0369e000db5ac59567",
+  "official": {
+   "n": 2149,
+   "km": 129.2
+  },
+  "leftOut": {
+   "official, now in OSM": 25,
+   "model, follows an OSM way": 43,
+   "model, repeats a better-ranked pick": 17,
+   "model, mostly unverified ground": 12,
+   "model, its official path is left out": 24
+  },
+  "model": {
+   "n": 196,
+   "km": 8.9
   }
  }
 }
