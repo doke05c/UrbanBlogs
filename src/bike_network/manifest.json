@@ -1,8 +1,8 @@
 {
   "generator": "Bike_Network_Expander",
-  "commit": "e484907c3b74abbcf49eb5e4b75d8053895f7967-dirty",
+  "commit": "87c76236a57d7ed3520a229899cf743b88dd9604",
   "source": "NYC_Bike_Lanes_in_Full_LION_Network_edited_for_URBP7873D_Dec_9_2026_2.0.gpkg",
-  "generated_at": "2026-12-13T19:59:24+00:00",
+  "generated_at": "2026-12-14T01:48:49+00:00",
   "format_version": 1,
   "segments": 180996,
   "tile_lines": 24653,
