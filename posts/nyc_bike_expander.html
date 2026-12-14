@@ -130,8 +130,9 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
   */
   #panel #cityMode { display: block; width: 100%; margin: -8px 0 12px; }
   #panel .city-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-  #panel #cityOutside { flex: none; min-width: 78px; margin: 0; }
-  #panel #cityOutside[aria-checked="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
+  #panel .city-switch button { flex: none; min-width: 78px; margin: 0; }
+  #panel .city-switch button[aria-checked="true"] { background: #0a2472; border-color: #0a2472; color: #fff; }
+  #panel .city-switch[hidden] { display: none; }
   #panel.city-mode .radius-ctl, #panel.city-mode #clear, #panel.city-mode #intro, #panel.city-mode #aboutToggle, #panel.city-mode #cityMode, #city[hidden], #cityBar[hidden], #cityRedraw[hidden], #cityDraw[hidden] { display: none; }
   #city label { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
   #city select { font: inherit; font-size: 12px; padding: 4px 6px; }
@@ -188,6 +189,9 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
 
   /* once a pin is down the panel grows (radius stats), so the legend folds to its title the way it does on small screens
      (the page adds .compact; tap the title to open it again). removing the pin unfolds it */
+  /* blank slate (citywide gaps, "Ignore today's bike lanes"): the network is hidden, so its key is faded and says why */
+  #map-legend.blank #legendBody { opacity: 0.4; }
+  #legendBlank { margin-top: 6px; font-size: 11px; color: #666; }
   #map-legend.compact #legendToggle { pointer-events: auto; cursor: pointer; margin: 0; }
   #map-legend.compact #legendToggle::after { content: ' \25B8'; }
   #map-legend.compact.open #legendToggle { margin-bottom: 8px; }
@@ -333,6 +337,9 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
       <div id="cityDraw" hidden><button type="button" id="cityFinish">Finish</button> <button type="button" id="cityUndo">Undo corner</button></div>
       <div class="city-switch"><span id="cityOutsideLabel">Consider rides outside of area</span> <button type="button" id="cityOutside" role="switch" aria-checked="false" aria-labelledby="cityOutsideLabel" aria-describedby="cityOutsideNote">Disabled</button></div>
       <div class="muted" id="cityOutsideNote"></div>
+      <!-- blank slate: the rides start from a city with no bike lanes at all (see setBlankSlate) -->
+      <div class="city-switch" id="cityBlankRow"><span id="cityBlankLabel">Ignore today's bike lanes</span> <button type="button" id="cityBlank" role="switch" aria-checked="false" aria-labelledby="cityBlankLabel" aria-describedby="cityBlankNote">Disabled</button></div>
+      <div class="muted" id="cityBlankNote"></div>
       <button type="button" id="cityRun">Run</button>
       <button type="button" id="cityAdvanced" class="xp-open" aria-haspopup="dialog">Advanced algorithm settings</button>
       <progress id="cityBar" max="1" value="0" aria-label="Rides done" hidden></progress>
@@ -378,6 +385,7 @@ image_alt: Map of southern Brooklyn with the bike lane gaps suggested most often
 <div id="map-legend">
     <button type="button" id="legendToggle" aria-expanded="false" aria-controls="legendBody">NYC Bike Network Classes</button>
     <div id="legendBody"></div>   <!-- rows come from the network data (legend_items in Bike_Network_Expander route_test.py) -->
+    <div id="legendBlank" hidden>Hidden: the rides ignore today's bike lanes</div>
 </div>
 
 </div>
@@ -1002,6 +1010,33 @@ const TRAFFIC_PER_FT = D.multipliers[3];
 const BUILT_PER_FT = D.multipliers[0], JOIN_FT = 900;   //stretches of one street this close together are one project
 const ALL_BUILDABLE = [];
 for (let i = 0; i < N_SEG; i++) if (CAN_BUILD[i]) ALL_BUILDABLE.push(i);
+//blank slate, the citywide gaps' "Ignore today's bike lanes" switch: the city as if no street had a bike lane, so the rides grow a network
+//from nothing. the export's `blank` letters say what each segment with a lane would be without it (see BLANK SLATE in route_test.py):
+//a street in its traffic direction(s) only, or a path shared with walkers ('.' = no lane today, nothing changes). every way a segment
+//can be ridden then costs its length times the plain street (class IV) or, on a path shared with walkers, the ped-only multiplier; the
+//ferry stays as it is. paths that carry a lane today may be built on; with no lanes there is nothing to upgrade and no one-way lane to
+//make two-way. only the citywide workers turn it on: the page itself keeps today's weights
+let BLANK = false;
+const HAS_BLANK = typeof D.blank === 'string' && D.blank.length === N_SEG;   //(older exports don't have it: the switch is hidden)
+const PED_PER_FT = D.multipliers.length > 4 ? D.multipliers[4] : TRAFFIC_PER_FT, IS_PED = D.subs.map(n => /Ped-Only/.test(n));
+const BASE_CAN_BUILD = CAN_BUILD.slice(), BASE_BUILDABLE = ALL_BUILDABLE.slice();
+function setBlankSlate(on) {
+  BLANK = on && HAS_BLANK;
+  setOneWay(true);
+  CAN_BUILD.set(BASE_CAN_BUILD);
+  ALL_BUILDABLE.length = 0;
+  for (let i = 0; i < N_SEG; i++) {
+    if (BLANK && !FERRY[i]) {
+      const c = D.blank[i], k = c.toLowerCase();
+      let f = WF[i] !== Infinity, r = WR[i] !== Infinity, path = IS_PED[D.sub[i]];
+      if (c !== '.') { f = k === 'f' || k === 'b'; r = k === 'r' || k === 'b'; path = c !== k; }
+      const w = segFt(i) * (path ? PED_PER_FT : TRAFFIC_PER_FT);
+      WF[i] = f ? w : Infinity; WR[i] = r ? w : Infinity;
+      CAN_BUILD[i] = (CAN_BUILD[i] || (c !== k && LEVEL[i] !== NO_LEVEL)) && (f || r) ? 1 : 0;
+    }
+    if (CAN_BUILD[i]) ALL_BUILDABLE.push(i);
+  }
+}
 function builtCosts(segs, extra, open = []) {   //extra(i, opened) = pts per ft added on segment i
   const f = WF.slice(), r = WR.slice();
   for (const i of segs) {
@@ -1038,8 +1073,9 @@ function crossStreet(node, name) {   //a street crossing `name` at this node, fo
 }
 //what a foot of project has to save: `worth`, or `upgrade` where it replaces class II / III. there is no lane today in the direction
 //a one-way lane is missing, so adding it (opened) has to earn as much as a new lane
-const barFor = ({ worth, upgrade }) => (i, opened) => HAS_LANE[D.sub[i]] && !opened ? upgrade : worth;
+const barFor = ({ worth, upgrade }) => (i, opened) => !BLANK && HAS_LANE[D.sub[i]] && !opened ? upgrade : worth;
 function openLanes(maxFt) {   //one-way lanes that may be made two-way: no further from the path than the longest project
+  if (BLANK) return [];   //(no lanes on a blank slate)
   if (!OPEN_FT) findOpenLanes();
   const open = [];
   for (let i = 0; i < N_SEG; i++) if (OPEN_FT[i] === 0 || (OPEN_FT[i] < Infinity && OPEN_FT[i] + segFt(i) <= maxFt)) open.push(i);
@@ -1955,10 +1991,11 @@ function findBuilds() {
 //so there is only one copy of it (keep those comments, and don't minify this script). workers get one small batch at a time, and a batch
 //that comes back after the settings changed is thrown away
 const CITY_STARTS = 4, CITY_TOP = 15, CITY_REDRAW_MS = 1500, CITY_WAIT = 500, CITY_LINES = 6000, CITY_FEW = 50, CITY_MIN_CORNERS = 20, CLOSE_PX = 14;
-const city = { workers: [], run: 0, on: false, key: null, rides: 0, projects: 0, given: 0, batch: 0, seed: 0, target: 0, started: 0, counts: null, openings: null, drawn: 0, timer: 0, markers: [], top: [],
+const city = { workers: [], run: 0, on: false, key: null, blank: false, rides: 0, projects: 0, given: 0, batch: 0, seed: 0, target: 0, started: 0, counts: null, openings: null, drawn: 0, timer: 0, markers: [], top: [],
   shape: null, drawing: null, areaWas: '' };   //the drawn shape, the corners so far while drawing one (null = not drawing), and the area to go back to when that is cancelled
-const citySettings = () => ({ opts: planSettings(), reach: $('cityReach').value ? $('cityReach').value * 5280 : Infinity, target: +$('cityRides').value, area: ridesOutside() ? null : cityArea() });
+const citySettings = () => ({ opts: planSettings(), reach: $('cityReach').value ? $('cityReach').value * 5280 : Infinity, target: +$('cityRides').value, area: ridesOutside() ? null : cityArea(), blank: ignoreLanes() });
 const ridesOutside = () => $('cityOutside').getAttribute('aria-checked') === 'true';
+const ignoreLanes = () => HAS_BLANK && $('cityBlank').getAttribute('aria-checked') === 'true';   //blank slate: see setBlankSlate
 const cityKey = () => JSON.stringify(Object.values(citySettings()), (k, v) => v === Infinity ? 'any' : v);
 //streets outside the area are never ranked. rides start and end inside it, unless the reader turns on rides outside of it: then every area can use the same rides
 const cityArea = () => { const v = city.drawing ? city.areaWas : $('cityArea').value; return !v ? null : v === 'shape' ? { shape: city.shape } : { boros: v.split(',').map(Number) }; };
@@ -1969,7 +2006,7 @@ loadNycNetwork('${location.origin}/src/bike_network/network.bin.gz').then(D => {
 ${core}
 let key = null, survey = null, corners = null;
 onmessage = ({ data: m }) => {
-  if (m.key !== key) { survey = makeSurvey(m.opts); corners = cornersIn(m.area); key = m.key; }
+  if (m.key !== key) { setBlankSlate(m.blank); survey = makeSurvey(m.opts); corners = cornersIn(m.area); key = m.key; }
   const out = { run: m.run, rides: 0, projects: 0, segs: [] };
   for (let k = 0; k < m.starts; k++) {
     const b = rideBatch(survey, (m.seed + (m.batch * m.starts + k) * 7919) | 0, m.reach, corners);
@@ -2005,19 +2042,19 @@ function feedCity(w) {
   if (!w.idle || !city.on || city.given >= city.target) return;
   w.idle = false;
   city.given += CITY_STARTS * RIDES_PER_START;
-  w.postMessage({ run: city.run, key: city.key, opts: city.opts, reach: city.reach, area: city.area, seed: city.seed, batch: city.batch++, starts: CITY_STARTS });
+  w.postMessage({ run: city.run, key: city.key, opts: city.opts, reach: city.reach, area: city.area, blank: city.blank, seed: city.seed, batch: city.batch++, starts: CITY_STARTS });
 }
 function startCity() {
   clearTimeout(city.timer);
   clearCity();
-  const { opts, reach, target, area } = citySettings();
+  const { opts, reach, target, area, blank } = citySettings();
   if (cornersIn(area).length < CITY_MIN_CORNERS) {
     city.on = false; city.key = cityKey();
     $('cityRun').textContent = 'Run'; $('cityBar').hidden = true;
     $('cityInfo').textContent = 'There are too few intersections in that shape for rides of its own. Draw a bigger one, or consider rides outside of it.';
     return;
   }
-  Object.assign(city, { run: city.run + 1, on: true, key: cityKey(), opts, reach, target, area, rides: 0, projects: 0, given: 0, batch: 0, seed: Math.random() * 2 ** 31 | 0,
+  Object.assign(city, { run: city.run + 1, on: true, key: cityKey(), opts, reach, target, area, blank, rides: 0, projects: 0, given: 0, batch: 0, seed: Math.random() * 2 ** 31 | 0,
     started: performance.now(), drawn: performance.now(), counts: new Uint32Array(N_SEG), openings: new Uint32Array(N_SEG) });
   $('cityRun').textContent = 'Stop';
   $('cityBar').hidden = false; $('cityBar').removeAttribute('value');
@@ -2119,13 +2156,36 @@ $('cityOutside').addEventListener('click', () => {
   showCityArea();
   citySettingsChanged();
 });
+//blank slate: the rides start from a city with no bike lanes (see setBlankSlate). today's network is hidden meanwhile, it isn't what they ride on
+function showBlank() {
+  $('cityBlankNote').textContent = ignoreLanes() ? 'As if no street had a bike lane: streets are mixed traffic, greenways and bridge paths are shared with walkers.' : '';
+  showNetwork();
+}
+//the network on the map: faded in citywide mode, so the suggestions stand out, and hidden there while today's lanes are ignored
+function showNetwork() {
+  const hide = mode === 'city' && ignoreLanes();
+  for (const l of map.getStyle().layers) if (l.source === 'net') {
+    map.setPaintProperty(l.id, 'line-opacity', mode === 'city' ? 0.4 : 1);
+    map.setLayoutProperty(l.id, 'visibility', hide ? 'none' : 'visible');
+  }
+  $('map-legend').classList.toggle('blank', hide);
+  $('legendBlank').hidden = !hide;
+}
+$('cityBlankRow').hidden = !HAS_BLANK;
+$('cityBlank').addEventListener('click', () => {
+  const on = !ignoreLanes();
+  $('cityBlank').setAttribute('aria-checked', on);
+  $('cityBlank').textContent = on ? 'Enabled' : 'Disabled';
+  showBlank();
+  citySettingsChanged();
+});
 $('cityRedraw').addEventListener('click', drawShape);
 $('cityFinish').addEventListener('click', finishShape);
 $('cityUndo').addEventListener('click', () => { city.drawing.pop(); showCityArea(); });
 function showCityProgress() {
   const { rides, target, on } = city, left = (performance.now() - city.started) / 1000 * (target / rides - 1);
   if (on) $('cityBar').value = rides / target;
-  $('cityInfo').innerHTML = `<b>${fmt(rides)}</b> random rides${city.area ? ' within this area' : ''}${on ? ` of ${fmt(target)}, about ${left < 90 ? `${fmt(Math.max(1, left))} s` : `${fmt(left / 60)} min`} left` : ''}. ` +
+  $('cityInfo').innerHTML = `<b>${fmt(rides)}</b> random rides${city.blank ? ' in a city with no bike lanes' : ''}${city.area ? ' within this area' : ''}${on ? ` of ${fmt(target)}, about ${left < 90 ? `${fmt(Math.max(1, left))} s` : `${fmt(left / 60)} min`} left` : ''}. ` +
     `Each one was given ${fmt(city.projects / rides, 1)} projects on average. The stretches suggested most${cityArea() ? ' in this area' : ''}:`;
 }
 function showCity() {
@@ -2136,9 +2196,14 @@ function showCity() {
   const area = cityArea(), counts = countsIn(city.counts, area);
   const top = city.top = topStretches(counts, city.openings, city.opts, CITY_TOP);
   if (!on && top.length && top[0].rides < CITY_FEW) $('cityInfo').innerHTML += '<div class="muted">Few rides came through here, so the order is rough. Run more rides for a firmer one.</div>';
+  if (city.blank && top.length) {   //how much of what grew from nothing is there today
+    const has = (p, test) => p.segs.reduce((z, i) => z + (test(D.subs[D.sub[i]]) ? segFt(i) : 0), 0) >= p.ft / 2;
+    const lane = top.filter(p => has(p, n => /\bI{1,3}\b/.test(n))).length, prot = top.filter(p => has(p, n => /\bI\b/.test(n))).length;
+    $('cityInfo').innerHTML += `<div class="muted">${lane ? `${lane} of these ${top.length} mostly have a bike lane or sharrows today${prot ? `, ${prot} of them protected` : ''}.` : `None of these ${top.length} have a bike lane today.`}</div>`;
+  }
   const focused = [...$('cityList').querySelectorAll('button')].indexOf(document.activeElement);
   $('cityList').innerHTML = top.map((p, k) => `<li><span class="build-num">${k + 1}</span><button type="button" data-k="${k}"><b>${esc(streetName(p.name))}</b>${endsText(p)}` +
-    `<div class="muted">${BORO_NAMES[boroOf(p.segs[0])] ? BORO_NAMES[boroOf(p.segs[0])] + ', ' : ''}${stepDist(p.ft)}, now ${todayOn(p)}${oneWayNote(p)}<br>Suggested to ${fmt(Math.max(1, p.rides))} rides (${p.rides / rides < 0.001 ? 'under 0.1' : fmt(p.rides / rides * 100, 1)}%)</div></button></li>`).join('') ||
+    `<div class="muted">${BORO_NAMES[boroOf(p.segs[0])] ? BORO_NAMES[boroOf(p.segs[0])] + ', ' : ''}${stepDist(p.ft)}, ${city.blank ? 'today' : 'now'} ${todayOn(p)}${oneWayNote(p)}<br>Suggested to ${fmt(Math.max(1, p.rides))} rides (${p.rides / rides < 0.001 ? 'under 0.1' : fmt(p.rides / rides * 100, 1)}%)</div></button></li>`).join('') ||
     `<li>No ride needed anything built ${area ? 'in this area' : 'at these settings'}.</li>`;
   if (focused >= 0 && $('cityList').querySelectorAll('button')[focused]) $('cityList').querySelectorAll('button')[focused].focus();
   let most = 0;
@@ -2227,7 +2292,7 @@ function setMode(m) {
   $('panel').classList.toggle('nav-mode', m === 'nav');
   $('panel').classList.toggle('city-mode', m === 'city');
   $('city').hidden = m !== 'city';
-  for (const l of map.getStyle().layers) if (l.source === 'net') map.setPaintProperty(l.id, 'line-opacity', m === 'city' ? 0.4 : 1);   //so the suggestions stand out
+  showNetwork();
   $('radiusNum').disabled = $('radiusRange').disabled = m !== 'radius';
   $('radiusMode').disabled = m === 'radius';
   $('radiusMode').textContent = m === 'city' ? 'Back to single route/radius' : 'Weight radius mode';
