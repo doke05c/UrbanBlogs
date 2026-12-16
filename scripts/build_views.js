@@ -32,6 +32,260 @@ function query(sql, db) {
   });
 }
 
+//=====================================================================================
+//=====================================================================================
+//  RPA Y2 UPDATE BRANCH SECTION, CREATES JSON DATA FOR rpa_Y2.py
+//  RUN WITH THIS!!!!! [ node scripts/build_views.js --RPA_CP ]
+//
+//  This whole section is an addendum only. It does NOT run in direct service to the UrbanBlogs Report Card.
+//  It sits above build() so that, when a flag
+//  is given, it can run its own outputs and exit before the UrbanBlogs code below runs.
+//
+//  For each MTA sub-agency: the monthly average DAILY ridership, split by day type
+//  (weekday / weekend / holiday), one series per year, up to the latest FULL month
+//  in mta_overall_ridership_traffic.
+//
+//
+//  PRE-2020 HOURLY DATA FOUND HERE: https://dev.socrata.com/foundry/data.ny.gov/t69i-h2me
+//  Incorporation into JSON exports IS prepared in this section, flags if data is missing
+//
+//
+//  Holidays are their own day type, so they are never counted as a weekday or a
+//  weekend day. They are only written out if "holiday" is in a mode's day_types.
+//=====================================================================================
+//=====================================================================================
+
+//where the RPA JSONs go: in SSTRP_DATA, outside this repo, so the site build and run_updates.sh never pick them up
+const RPA_Y2_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_y2_json";
+
+//---- hourly ridership 2019 aggregator ----
+//2019 is not in mta_overall_ridership_traffic (it starts 2020-03-01). This case builds 2019
+//daily totals from the MTA hourly subway ridership (2017-2019) table instead.
+//Fill in the table and column names to match how api_pull_test.py creates the table.
+const HOURLY_2019_AGGREGATOR = {
+    year: 2019,
+    table: "mta_subway_hourly_ridership_2017_2019", //<- TODO: match api_pull_test.py
+    timestamp_column: "transit_timestamp",          //<- TODO: match api_pull_test.py
+    ridership_column: "ridership",                  //<- TODO: match api_pull_test.py
+};
+
+//one entry per sub-agency. mode = the value in mta_overall_ridership_traffic.mode
+//use_hourly_2019_aggregator: when true, the year 2019 comes from HOURLY_2019_AGGREGATOR
+//(OFF everywhere for now; turn it on for Subway once the hourly table exists)
+const RPA_Y2_MODES = [
+    { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
+    { mode: "Bus",    label: "bus",    years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
+    { mode: "AAR",    label: "aar",    years: [2024, 2025, 2026],       day_types: ["weekday"],            use_hourly_2019_aggregator: false },
+    { mode: "LIRR",   label: "lirr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
+    { mode: "MNR",    label: "mnrr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
+];
+
+//---- holidays ----
+//US federal holidays (plus Juneteenth from 2021). Both the real date and the observed
+//date (Sat -> Fri before, Sun -> Mon after) are marked as holidays.
+function nth_weekday_of_month(year, month, weekday, n) { //month 0-11, weekday 0=Sun, n=-1 for last
+    if (n > 0) {
+        const first = new Date(Date.UTC(year, month, 1));
+        return new Date(Date.UTC(year, month, 1 + ((weekday - first.getUTCDay() + 7) % 7) + 7 * (n - 1)));
+    }
+    const last = new Date(Date.UTC(year, month + 1, 0));
+    return new Date(Date.UTC(year, month, last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7)));
+}
+
+function rpa_holiday_dates(years) {
+    const dates = new Set();
+    const iso = d => d.toISOString().slice(0, 10);
+
+    for (const year of years) {
+        const fixed = [[0, 1], [6, 4], [10, 11], [11, 25]]; //New Year's, Independence, Veterans, Christmas
+        if (year >= 2021) fixed.push([5, 19]); //Juneteenth
+
+        for (const [month, day] of fixed) {
+            const d = new Date(Date.UTC(year, month, day));
+            dates.add(iso(d));
+            if (d.getUTCDay() === 6) dates.add(iso(new Date(Date.UTC(year, month, day - 1))));
+            if (d.getUTCDay() === 0) dates.add(iso(new Date(Date.UTC(year, month, day + 1))));
+        }
+
+        dates.add(iso(nth_weekday_of_month(year, 0, 1, 3)));   //MLK Day
+        dates.add(iso(nth_weekday_of_month(year, 1, 1, 3)));   //Presidents' Day
+        dates.add(iso(nth_weekday_of_month(year, 4, 1, -1)));  //Memorial Day
+        dates.add(iso(nth_weekday_of_month(year, 8, 1, 1)));   //Labor Day
+        dates.add(iso(nth_weekday_of_month(year, 9, 1, 2)));   //Columbus / Indigenous Peoples' Day
+        dates.add(iso(nth_weekday_of_month(year, 10, 4, 4)));  //Thanksgiving
+    }
+    //New Year's Day on a Saturday is observed on Dec 31 of the year before
+    for (const year of years) {
+        if (new Date(Date.UTC(year + 1, 0, 1)).getUTCDay() === 6) dates.add(`${year}-12-31`);
+    }
+    return [...dates].sort();
+}
+
+//SQL for one row per day: (day DATE, count). Comes from either the daily table or the hourly aggregator.
+function rpa_daily_source_sql(mode_config, years, source) {
+    const year_list = years.join(", ");
+    if (source === "hourly_2019") {
+        const h = HOURLY_2019_AGGREGATOR;
+        return `
+            SELECT
+                CAST(${h.timestamp_column} AS DATE) AS day,
+                SUM(${h.ridership_column}) AS count
+            FROM ${h.table}
+            WHERE year(CAST(${h.timestamp_column} AS DATE)) IN (${year_list})
+            GROUP BY day
+        `;
+    }
+    return `
+        SELECT
+            CAST(date AS DATE) AS day,
+            SUM(count) AS count
+        FROM mta_overall_ridership_traffic
+        WHERE mode = '${mode_config.mode}'
+            AND year(CAST(date AS DATE)) IN (${year_list})
+            AND CAST(date AS DATE) < (
+                SELECT date_trunc('month', MAX(CAST(date AS DATE))) FROM mta_overall_ridership_traffic
+            )
+        GROUP BY day
+    `;
+}
+
+//monthly average daily ridership by (year, month, day_type) for one source
+async function rpa_monthly_avg_by_day_type(mode_config, years, source) {
+    if (years.length === 0) return [];
+
+    const holiday_list = rpa_holiday_dates(years).map(d => `DATE '${d}'`).join(", ");
+
+    return await query(`
+        WITH daily AS (
+            ${rpa_daily_source_sql(mode_config, years, source)}
+        ),
+
+        typed AS (
+            SELECT
+                day,
+                count,
+                CASE
+                    WHEN day IN (${holiday_list}) THEN 'holiday'
+                    WHEN isodow(day) >= 6 THEN 'weekend'
+                    ELSE 'weekday'
+                END AS day_type
+            FROM daily
+        )
+
+        SELECT
+            CAST(year(day) AS INTEGER) AS year,
+            strftime(day, '%m') AS month,
+            day_type,
+            ROUND(AVG(count)) AS avg_daily_count,
+            CAST(COUNT(*) AS INTEGER) AS num_days
+        FROM typed
+        GROUP BY year, month, day_type
+        ORDER BY year, month, day_type;
+    `, mta_api_conn);
+}
+
+async function rpa_table_exists(table_name) {
+    const rows = await query(`
+        SELECT COUNT(*) AS n FROM duckdb_tables() WHERE table_name = '${table_name}'
+    `, mta_api_conn);
+    return Number(rows[0].n) > 0;
+}
+
+//the function from step 6: one mode config in, one JSON out
+async function export_rpa_y2_ridership(mode_config) {
+    const use_hourly = mode_config.use_hourly_2019_aggregator && mode_config.years.includes(HOURLY_2019_AGGREGATOR.year);
+
+    if (use_hourly && !(await rpa_table_exists(HOURLY_2019_AGGREGATOR.table))) {
+        throw new Error(`${mode_config.label}: hourly 2019 aggregator is on, but table "${HOURLY_2019_AGGREGATOR.table}" is not in report_card.duckdb`);
+    }
+
+    const daily_years = mode_config.years.filter(y => !(use_hourly && y === HOURLY_2019_AGGREGATOR.year));
+    const hourly_years = use_hourly ? [HOURLY_2019_AGGREGATOR.year] : [];
+
+    const rows = [
+        ...(await rpa_monthly_avg_by_day_type(mode_config, daily_years, "daily")),
+        ...(await rpa_monthly_avg_by_day_type(mode_config, hourly_years, "hourly_2019")),
+    ];
+
+    //shape: { weekday: { "2024": [{month, count, num_days}, ...], ... }, weekend: {...} }
+    const output = {
+        mode: mode_config.mode,
+        metric: "monthly average daily ridership",
+        sources: {
+            daily: "mta_overall_ridership_traffic",
+            ...(use_hourly ? { [HOURLY_2019_AGGREGATOR.year]: HOURLY_2019_AGGREGATOR.table } : {}),
+        },
+    };
+    for (const day_type of mode_config.day_types) {
+        output[day_type] = {};
+        for (const year of mode_config.years) output[day_type][year] = [];
+    }
+
+    for (const row of rows) {
+        if (!(row.day_type in output) || !(row.year in output[row.day_type])) continue;
+        output[row.day_type][row.year].push({
+            month: row.month,
+            count: Number(row.avg_daily_count),
+            num_days: Number(row.num_days),
+        });
+    }
+
+    for (const day_type of mode_config.day_types) {
+        for (const year of mode_config.years) {
+            if (output[day_type][year].length === 0) {
+                console.warn(`RPA_CP: no ${day_type} data for ${mode_config.label} in ${year}`);
+            }
+        }
+    }
+
+    fs.mkdirSync(RPA_Y2_OUT_DIR, { recursive: true });
+    fs.writeFileSync(
+        `${RPA_Y2_OUT_DIR}/monthly_avg_daily_${mode_config.label}_ridership_by_day_type.json`,
+        JSON.stringify(output)
+    );
+}
+
+//--RPA_CP output: every RPA Y2 JSON
+async function build_rpa_cp() {
+    for (const mode_config of RPA_Y2_MODES) {
+        await export_rpa_y2_ridership(mode_config);
+    }
+}
+
+//=====================================================================================
+//  END RPA Y2 UPDATE BRANCH SECTION
+//=====================================================================================
+
+
+//=====================================================================================
+//  OUTPUT FLAGS
+//  no flag     -> UrbanBlogs material (falls through to the original code below)
+//  --RPA_CP    -> RPA Y2 JSONs only, then exits before the UrbanBlogs code runs
+//  add a new output type by adding a "--FLAG": function entry here
+//=====================================================================================
+const OUTPUT_FLAGS = {
+    "--RPA_CP": build_rpa_cp,
+};
+
+const requested_flags = process.argv.slice(2);
+const unknown_flags = requested_flags.filter(flag => !(flag in OUTPUT_FLAGS));
+
+if (unknown_flags.length > 0) {
+    console.error(`Unknown flag(s): ${unknown_flags.join(", ")}. Known flags: ${Object.keys(OUTPUT_FLAGS).join(", ")} (or no flag for UrbanBlogs).`);
+    process.exit(1);
+}
+
+if (requested_flags.length > 0) {
+    for (const flag of requested_flags) {
+        await OUTPUT_FLAGS[flag]();
+    }
+    process.exit(0);
+}
+
+//=====================================================================================
+//  END OUTPUT FLAGS (no flag given: UrbanBlogs code continues below)
+//=====================================================================================
+
 //build() creates all the json items of the stuff we actually wanna graph/display
 async function build() {
 
