@@ -4,7 +4,39 @@
 set -Eeuo pipefail
 trap 'echo "Update FAILED at line $LINENO (exit $?): $BASH_COMMAND -- $(date)"' ERR
 
-echo "Update call started: $(date)" >> /home/doke30/urban_blogs/UrbanBlogs/run_updates.log
+# --RPA_CP: ONLY rebuild the RPA JSONs (node scripts/build_views.js --RPA_CP).
+# No API pulls, no site build, no git. Uses whatever is already in report_card.duckdb.
+# No flag: the full blog / report card update below.
+if [[ "${1:-}" == "--RPA_CP" ]]; then
+    echo "[RPA_CP] ===== RPA JSON update (run_updates.sh --RPA_CP) ====="
+    echo "RPA_CP update call started: $(date)"
+
+    # the RPA JSONs are written to SSTRP_DATA; don't run if that drive isn't mounted
+    if [[ ! -d /mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA ]]; then
+        echo "RPA_CP skipped: SSTRP_DATA drive is not mounted -- $(date)"
+        exit 1
+    fi
+
+    cd /home/doke30/urban_blogs/UrbanBlogs/
+    node scripts/build_views.js --RPA_CP
+
+    # timestamp of the last successful RPA_CP run (the every-3-days cron jobs check this)
+    mkdir -p /home/doke30/.local/state
+    touch /home/doke30/.local/state/urbanblogs_rpa_cp_last_run
+
+    echo "RPA_CP update finished: $(date)"
+    exit 0
+elif [[ $# -gt 0 ]]; then
+    echo "Unknown flag: $1 (use --RPA_CP, or no flag for the full update)"
+    exit 1
+fi
+
+#=====================================================================================
+#  REPORT CARD UPDATE (no flag): API pulls -> Port Authority scrapes -> build_views.js
+#  (UrbanBlogs Report Card JSONs) -> site build -> git commit + push
+#=====================================================================================
+echo "[REPORT CARD] ===== Report Card update (run_updates.sh, no flag) ====="
+echo "Report Card Update call started: $(date)" >> /home/doke30/urban_blogs/UrbanBlogs/run_updates.log
 
 echo "Running data and graphics updates.."
 
@@ -18,7 +50,7 @@ sleep 0.5
 
 cd "/home/doke30/urban_blogs/UrbanBlogs/"
 
-echo "Pulling data from Port Authority, NJ..."
+echo "Pulling data from Port Authority + NJT (FTA monthly data)..."
 python3 test_scrape_portauthority.py
 
 python3 test_monthly_parse_path_myver.py

@@ -34,15 +34,16 @@ function query(sql, db) {
 
 //=====================================================================================
 //=====================================================================================
-//  RPA Y2 UPDATE BRANCH SECTION, CREATES JSON DATA FOR rpa_Y2.py
+//  RPA YR X UPDATE BRANCH SECTION, CREATES JSON DATA FOR rpa_YR_X.py
 //  RUN WITH THIS!!!!! [ node scripts/build_views.js --RPA_CP ]
 //
-//  This whole section is an addendum only. It does NOT run in direct service to the UrbanBlogs Report Card.
+//  This whole section is an addendum/branch only. 
+//  It does NOT run in direct service to the UrbanBlogs Report Card.
 //  It sits above build() so that, when a flag
 //  is given, it can run its own outputs and exit before the UrbanBlogs code below runs.
 //
 //  For each MTA sub-agency: the monthly average DAILY ridership, split by day type
-//  (weekday / weekend / holiday), one series per year, up to the latest FULL month
+//  (weekday / weekend / holiday / overall), one series per year, up to the latest FULL month
 //  in mta_overall_ridership_traffic.
 //
 //
@@ -52,11 +53,12 @@ function query(sql, db) {
 //
 //  Holidays are their own day type, so they are never counted as a weekday or a
 //  weekend day. They are only written out if "holiday" is in a mode's day_types.
+//  "overall" is every day of the month (weekdays, weekends AND holidays) averaged together.
 //=====================================================================================
 //=====================================================================================
 
 //where the RPA JSONs go: in SSTRP_DATA, outside this repo, so the site build and run_updates.sh never pick them up
-const RPA_Y2_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_y2_json";
+const RPA_YR_X_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_yr_n_json";
 
 //---- hourly ridership 2019 aggregator ----
 //2019 is not in mta_overall_ridership_traffic (it starts 2020-03-01). This case builds 2019
@@ -72,12 +74,12 @@ const HOURLY_2019_AGGREGATOR = {
 //one entry per sub-agency. mode = the value in mta_overall_ridership_traffic.mode
 //use_hourly_2019_aggregator: when true, the year 2019 comes from HOURLY_2019_AGGREGATOR
 //(OFF everywhere for now; turn it on for Subway once the hourly table exists)
-const RPA_Y2_MODES = [
-    { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
-    { mode: "Bus",    label: "bus",    years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
-    { mode: "AAR",    label: "aar",    years: [2024, 2025, 2026],       day_types: ["weekday"],            use_hourly_2019_aggregator: false },
-    { mode: "LIRR",   label: "lirr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
-    { mode: "MNR",    label: "mnrr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend"], use_hourly_2019_aggregator: false },
+const RPA_YR_X_MODES = [
+    { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
+    { mode: "Bus",    label: "bus",    years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
+    { mode: "AAR",    label: "aar",    years: [2024, 2025, 2026],       day_types: ["weekday", "overall"],            use_hourly_2019_aggregator: false },
+    { mode: "LIRR",   label: "lirr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
+    { mode: "MNR",    label: "mnrr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
 ];
 
 //---- holidays ----
@@ -170,6 +172,12 @@ async function rpa_monthly_avg_by_day_type(mode_config, years, source) {
                     ELSE 'weekday'
                 END AS day_type
             FROM daily
+
+            UNION ALL
+
+            --"overall": every day of the month, holidays included
+            SELECT day, count, 'overall' AS day_type
+            FROM daily
         )
 
         SELECT
@@ -192,7 +200,7 @@ async function rpa_table_exists(table_name) {
 }
 
 //the function from step 6: one mode config in, one JSON out
-async function export_rpa_y2_ridership(mode_config) {
+async function export_rpa_yr_x_ridership(mode_config) {
     const use_hourly = mode_config.use_hourly_2019_aggregator && mode_config.years.includes(HOURLY_2019_AGGREGATOR.year);
 
     if (use_hourly && !(await rpa_table_exists(HOURLY_2019_AGGREGATOR.table))) {
@@ -238,29 +246,29 @@ async function export_rpa_y2_ridership(mode_config) {
         }
     }
 
-    fs.mkdirSync(RPA_Y2_OUT_DIR, { recursive: true });
+    fs.mkdirSync(RPA_YR_X_OUT_DIR, { recursive: true });
     fs.writeFileSync(
-        `${RPA_Y2_OUT_DIR}/monthly_avg_daily_${mode_config.label}_ridership_by_day_type.json`,
+        `${RPA_YR_X_OUT_DIR}/monthly_avg_daily_${mode_config.label}_ridership_by_day_type.json`,
         JSON.stringify(output)
     );
 }
 
-//--RPA_CP output: every RPA Y2 JSON
+//--RPA_CP output: every RPA year-X JSON
 async function build_rpa_cp() {
-    for (const mode_config of RPA_Y2_MODES) {
-        await export_rpa_y2_ridership(mode_config);
+    for (const mode_config of RPA_YR_X_MODES) {
+        await export_rpa_yr_x_ridership(mode_config);
     }
 }
 
 //=====================================================================================
-//  END RPA Y2 UPDATE BRANCH SECTION
+//  END RPA YR X UPDATE BRANCH SECTION
 //=====================================================================================
 
 
 //=====================================================================================
 //  OUTPUT FLAGS
 //  no flag     -> UrbanBlogs material (falls through to the original code below)
-//  --RPA_CP    -> RPA Y2 JSONs only, then exits before the UrbanBlogs code runs
+//  --RPA_CP    -> RPA year-X JSONs only, then exits before the UrbanBlogs code runs
 //  add a new output type by adding a "--FLAG": function entry here
 //=====================================================================================
 const OUTPUT_FLAGS = {
