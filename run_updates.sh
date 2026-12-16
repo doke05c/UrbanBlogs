@@ -4,8 +4,8 @@
 set -Eeuo pipefail
 trap 'echo "Update FAILED at line $LINENO (exit $?): $BASH_COMMAND -- $(date)"' ERR
 
-# --RPA_CP: ONLY rebuild the RPA JSONs (node scripts/build_views.js --RPA_CP).
-# No API pulls, no site build, no git. Uses whatever is already in report_card.duckdb.
+# --RPA_CP: API pulls (api_pull_test.py, fills report_card.duckdb), then rebuild the RPA JSONs
+# (node scripts/build_views.js --RPA_CP). No Port Authority scrapes, no site build, no git.
 # No flag: the full blog / report card update below.
 if [[ "${1:-}" == "--RPA_CP" ]]; then
     echo "[RPA_CP] ===== RPA JSON update (run_updates.sh --RPA_CP) ====="
@@ -17,6 +17,11 @@ if [[ "${1:-}" == "--RPA_CP" ]]; then
         exit 1
     fi
 
+    echo "[RPA_CP] Running API pulls.."
+    cd /mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/report_card
+    python3 api_pull_test.py
+
+    echo "[RPA_CP] Creating RPA .jsons"
     cd /home/doke30/urban_blogs/UrbanBlogs/
     node scripts/build_views.js --RPA_CP
 
