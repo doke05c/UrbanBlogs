@@ -47,9 +47,37 @@ function query(sql, db) {
 //  in mta_overall_ridership_traffic.
 //
 //
-//  PRE-2020 HOURLY DATA FOUND HERE: https://dev.socrata.com/foundry/data.ny.gov/t69i-h2me
+//  PRE-2020 DATA (2019 aggregators, one per sub-agency, see AGGREGATORS_2019 below):
+//    Subway: https://dev.socrata.com/foundry/data.ny.gov/t69i-h2me  (hourly 2017-2019; 2019 pulled as daily totals)
+//    Bus:    https://dev.socrata.com/foundry/data.ny.gov/98u6-vmgs  (hourly 2017-2019; 2019 pulled as daily totals)
+//    AAR:    https://dev.socrata.com/foundry/data.ny.gov/fn46-66ir  (daily x hour x provider x borough, Oct 2016-2023)
+//    LIRR / MNR: no daily 2019 source exists; back-calculated from https://dev.socrata.com/foundry/data.ny.gov/vxuj-8kew
+//  ALTERNATIVE 2019 SOURCE, ALL MODES (see PCT_BASELINE_2019 below):
+//    https://dev.socrata.com/foundry/data.ny.gov/vxuj-8kew  (MTA Daily Ridership 2020-2025, deprecated/static)
+//    ridership / "% of comparable pre-pandemic day" = MTA's own 2019 monthly average for that day group
 //  Incorporation into JSON exports IS prepared in this section, flags if data is missing
 //
+//
+//  2019 SOURCES BY MODE:
+//  ┌────────┬───────────────────────┬─────────────────────────────────────────────┐
+//  │  Mode  │      2019 source      │                    Table                    │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │        │ Hourly totals added   │                                             │
+//  │ Subway │ up per day (subway    │ mta_subway_daily_ridership_2019             │
+//  │        │ rows only)            │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ Bus    │ Hourly totals added   │ mta_bus_daily_ridership_2019                │
+//  │        │ up per day            │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ AAR    │ Daily trips           │ mta_nyct_paratransit_ridership_2016_2023    │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │        │ Back-calculated       │                                             │
+//  │ LIRR   │ weekday/weekend;      │ mta_daily_ridership_2020_2025 +             │
+//  │        │ overall = monthly     │ mta_overall_ridership_traffic_old           │
+//  │        │ total ÷ days          │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ MNR    │ Same as LIRR          │ same                                        │
+//  └────────┴───────────────────────┴─────────────────────────────────────────────┘
 //
 //  Holidays are their own day type, so they are never counted as a weekday or a
 //  weekend day. They are only written out if "holiday" is in a mode's day_types.
@@ -60,26 +88,113 @@ function query(sql, db) {
 //where the RPA JSONs go: in SSTRP_DATA, outside this repo, so the site build and run_updates.sh never pick them up
 const RPA_YR_X_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_yr_n_json";
 
-//---- hourly ridership 2019 aggregator ----
-//2019 is not in mta_overall_ridership_traffic (it starts 2020-03-01). This case builds 2019
-//daily totals from the MTA hourly subway ridership (2017-2019) table instead.
-//Fill in the table and column names to match how api_pull_test.py creates the table.
-const HOURLY_2019_AGGREGATOR = {
+//---- 2019 aggregators (one per sub-agency) ----
+//2019 is not in mta_overall_ridership_traffic (it starts 2020-03-01). Each aggregator builds
+//2019 DAILY totals from a finer-grained table: every row of the table that falls on a day is
+//summed into that day's total (hourly rows, or day x hour x provider x borough rows, etc.).
+//Fill in the table and column names to match how api_pull_test.py creates each table.
+//  table:            DuckDB table name in report_card.duckdb
+//  timestamp_column: the date/time column (anything CAST-able to DATE)
+//  ridership_column: the column to sum per day
+//  where:            optional extra SQL filter on the raw rows ("" for none)
+const AGGREGATORS_2019 = {
+    Subway: {
+        year: 2019,
+        table: "mta_subway_daily_ridership_2019",       //created in api_pull_test.py: one row per 2019 day,
+        timestamp_column: "day",                        //summed by Socrata from t69i-h2me hourly rows
+        ridership_column: "ridership",
+        //subway rows only (no Staten Island Railway / tram): already filtered when pulled
+        where: "",
+    },
+    Bus: {
+        year: 2019,
+        table: "mta_bus_daily_ridership_2019",          //created in api_pull_test.py: one row per 2019 day,
+        timestamp_column: "day",                        //summed by Socrata from 98u6-vmgs hourly rows
+        ridership_column: "ridership",
+        //NOTE: excludes cash fares and fare evasion; check it against a 2020+ month before trusting it
+        where: "",
+    },
+    AAR: {
+        year: 2019,
+        table: "mta_nyct_paratransit_ridership_2016_2023", //created in api_pull_test.py
+        timestamp_column: "day",
+        //"trips" is closest to the daily table's AAR (total scheduled trips), but ran ~12-13% lower
+        //on the 2023 days checked; "ridership" (riders, incl. companions) ran ~20% higher
+        ridership_column: "trips",
+        where: "",
+    },
+    LIRR: {
+        year: 2019,
+        table: "mta_lirr_daily_ridership_2019",         //<- TODO: no source found yet; match api_pull_test.py
+        timestamp_column: "date",                       //<- TODO
+        ridership_column: "ridership",                  //<- TODO
+        where: "",
+    },
+    MNR: {
+        year: 2019,
+        table: "mta_mnr_daily_ridership_2019",          //<- TODO: no source found yet; match api_pull_test.py
+        timestamp_column: "date",                       //<- TODO
+        ridership_column: "ridership",                  //<- TODO
+        where: "",
+    },
+};
+
+//---- 2019 pct baseline (back-calculated from vxuj-8kew, one table for all modes) ----
+//vxuj-8kew gives each day (3/2020-1/2025) its ridership AND its "% of comparable pre-pandemic day".
+//Per the dataset overview (methodology refreshed Feb 2023 for the whole dataset), that % compares
+//the day to "the 2019 monthly average ridership for non-holiday weekdays, Saturday, and
+//Sunday / holidays" for the same month. So ridership / pct = that 2019 average, and the median
+//over all days of a (month, day group) recovers it.
+//Checked 12/2026: implied values agree within ~1% (IQR) per group, no drift 2020-2025, and the
+//ridership columns equal mta_overall_ridership_traffic exactly. Rebuilt 2019 monthly totals match
+//the published monthly table within ~0.5% in most months (Subway/Bus/MNR), ~1% (LIRR); months with
+//holidays can be off ~2% because MTA's 2019 holiday grouping isn't published. AAR = scheduled trips
+//(same measure as the daily table's AAR, NOT the published monthly AAR, which is ~15% higher).
+//  table:       DuckDB table name in report_card.duckdb
+//  date_column: the date column
+//  min_pct:     ignore days below this % (the % is rounded to 2 decimals, so low % = big rounding error)
+//  columns:     per mode, the ridership column and the % column (% stored as a fraction, e.g. 0.48)
+const PCT_BASELINE_2019 = {
     year: 2019,
-    table: "mta_subway_hourly_ridership_2017_2019", //<- TODO: match api_pull_test.py
-    timestamp_column: "transit_timestamp",          //<- TODO: match api_pull_test.py
-    ridership_column: "ridership",                  //<- TODO: match api_pull_test.py
+    table: "mta_daily_ridership_2020_2025",  //created in api_pull_test.py
+    date_column: "date",
+    min_pct: 0.5,
+    columns: {                                //names as Socrata gives them (and as api_pull_test.py stores them)
+        Subway: { ridership: "subways_total_estimated_ridership",     pct: "subways_of_comparable_pre_pandemic_day" },
+        Bus:    { ridership: "buses_total_estimated_ridersip",        pct: "buses_of_comparable_pre_pandemic_day" }, //"ridersip" [sic]
+        AAR:    { ridership: "access_a_ride_total_scheduled_trips",   pct: "access_a_ride_of_comparable_pre_pandemic_day" },
+        LIRR:   { ridership: "lirr_total_estimated_ridership",        pct: "lirr_of_comparable_pre_pandemic_day" },
+        MNR:    { ridership: "metro_north_total_estimated_ridership", pct: "metro_north_of_comparable_pre_pandemic_day" },
+    },
+};
+
+//---- 2019 "overall" for the pct-baseline path ----
+//overall is not back-calculated: it is the published 2019 monthly total / days in month, from the
+//monthly table (data.ny.gov xfre-bxip). agencies = the table's agency values that make up each mode.
+const OVERALL_2019_MONTHLY = {
+    table: "mta_overall_ridership_traffic_old",
+    agencies: {
+        Subway: ["Subway"],
+        Bus:    ["NYCT Bus", "MTA Bus"],
+        AAR:    ["AAR"],
+        LIRR:   ["LIRR"],
+        MNR:    ["MNR"],
+    },
 };
 
 //one entry per sub-agency. mode = the value in mta_overall_ridership_traffic.mode
-//use_hourly_2019_aggregator: when true, the year 2019 comes from HOURLY_2019_AGGREGATOR
-//(OFF everywhere for now; turn it on for Subway once the hourly table exists)
+//2019 comes from at most ONE of these (both on = error):
+//  use_2019_aggregator:   2019 from AGGREGATORS_2019[mode] (finer-grained 2019 table, true daily totals)
+//  use_2019_pct_baseline: 2019 from PCT_BASELINE_2019 (back-calculated MTA 2019 monthly averages)
+//Subway / Bus / AAR: true daily 2019 totals from their hourly/daily tables (aggregator).
+//LIRR / MNR: no daily 2019 source exists, so 2019 is back-calculated (pct baseline).
+//If a switched-on table is not in report_card.duckdb yet, --RPA_CP warns and leaves 2019 empty.
 const RPA_YR_X_MODES = [
-    { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
-    { mode: "Bus",    label: "bus",    years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
-    { mode: "AAR",    label: "aar",    years: [2024, 2025, 2026],       day_types: ["weekday", "overall"],            use_hourly_2019_aggregator: false },
-    { mode: "LIRR",   label: "lirr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
-    { mode: "MNR",    label: "mnrr",   years: [2024, 2025, 2026],       day_types: ["weekday", "weekend", "overall"], use_hourly_2019_aggregator: false },
+    { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
+    { mode: "Bus",    label: "bus",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
+    { mode: "AAR",    label: "aar",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "overall"],            use_2019_aggregator: true,  use_2019_pct_baseline: false },
+    { mode: "LIRR",   label: "lirr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
+    { mode: "MNR",    label: "mnrr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
 ];
 
 //---- holidays ----
@@ -123,17 +238,18 @@ function rpa_holiday_dates(years) {
     return [...dates].sort();
 }
 
-//SQL for one row per day: (day DATE, count). Comes from either the daily table or the hourly aggregator.
+//SQL for one row per day: (day DATE, count). Comes from either the daily table or the mode's 2019 aggregator.
 function rpa_daily_source_sql(mode_config, years, source) {
     const year_list = years.join(", ");
-    if (source === "hourly_2019") {
-        const h = HOURLY_2019_AGGREGATOR;
+    if (source === "aggregator_2019") {
+        const a = AGGREGATORS_2019[mode_config.mode];
         return `
             SELECT
-                CAST(${h.timestamp_column} AS DATE) AS day,
-                SUM(${h.ridership_column}) AS count
-            FROM ${h.table}
-            WHERE year(CAST(${h.timestamp_column} AS DATE)) IN (${year_list})
+                CAST(${a.timestamp_column} AS DATE) AS day,
+                SUM(${a.ridership_column}) AS count
+            FROM ${a.table}
+            WHERE year(CAST(${a.timestamp_column} AS DATE)) IN (${year_list})
+                ${a.where ? `AND (${a.where})` : ""}
             GROUP BY day
         `;
     }
@@ -199,20 +315,175 @@ async function rpa_table_exists(table_name) {
     return Number(rows[0].n) > 0;
 }
 
-//the function from step 6: one mode config in, one JSON out
-async function export_rpa_yr_x_ridership(mode_config) {
-    const use_hourly = mode_config.use_hourly_2019_aggregator && mode_config.years.includes(HOURLY_2019_AGGREGATOR.year);
+async function rpa_missing_columns(table_name, column_names) {
+    const rows = await query(`
+        SELECT column_name FROM duckdb_columns() WHERE table_name = '${table_name}'
+    `, mta_api_conn);
+    const have = new Set(rows.map(r => r.column_name));
+    return column_names.filter(c => !have.has(c));
+}
 
-    if (use_hourly && !(await rpa_table_exists(HOURLY_2019_AGGREGATOR.table))) {
-        throw new Error(`${mode_config.label}: hourly 2019 aggregator is on, but table "${HOURLY_2019_AGGREGATOR.table}" is not in report_card.duckdb`);
+//MTA's day groups for the pct baseline. Checked against vxuj-8kew: MTA treats our federal list
+//MINUS Columbus Day, PLUS the day after Thanksgiving, as "Sunday / holiday" days.
+function rpa_mta_baseline_holiday_dates(years) {
+    const iso = d => d.toISOString().slice(0, 10);
+    const dates = new Set(rpa_holiday_dates(years));
+    for (const year of years) {
+        dates.delete(iso(nth_weekday_of_month(year, 9, 1, 2)));                       //Columbus Day: weekday to MTA
+        const thanksgiving = nth_weekday_of_month(year, 10, 4, 4);
+        dates.add(iso(new Date(Date.UTC(year, 10, thanksgiving.getUTCDate() + 1))));  //day after Thanksgiving
+    }
+    return [...dates].sort();
+}
+
+//2019 rows (same shape as rpa_monthly_avg_by_day_type) back-calculated from PCT_BASELINE_2019.
+//  weekday = MTA non-holiday weekday baseline
+//  weekend = Saturday and Sunday/holiday baselines, weighted by the month's Saturdays and Sundays
+//            that are not holidays (our holiday list)
+//  holiday = MTA Sunday/holiday baseline (approximate: MTA folds holidays in with Sundays)
+//  overall = NOT back-calculated: the published 2019 monthly total (OVERALL_2019_MONTHLY) / days in month
+async function rpa_pct_baseline_2019_rows(mode_config) {
+    const b = PCT_BASELINE_2019;
+    const cols = b.columns[mode_config.mode];
+    if (cols === undefined) {
+        throw new Error(`${mode_config.label}: use_2019_pct_baseline is on, but PCT_BASELINE_2019.columns has no entry for "${mode_config.mode}"`);
+    }
+    if (!(await rpa_table_exists(b.table))) {
+        throw new Error(`${mode_config.label}: 2019 pct baseline is on, but table "${b.table}" is not in report_card.duckdb`);
+    }
+    const missing = await rpa_missing_columns(b.table, [b.date_column, cols.ridership, cols.pct]);
+    if (missing.length > 0) {
+        throw new Error(`${mode_config.label}: 2019 pct baseline is on, but table "${b.table}" is missing column(s): ${missing.join(", ")}`);
     }
 
-    const daily_years = mode_config.years.filter(y => !(use_hourly && y === HOURLY_2019_AGGREGATOR.year));
-    const hourly_years = use_hourly ? [HOURLY_2019_AGGREGATOR.year] : [];
+    const span = await query(`
+        SELECT CAST(year(MIN(CAST(${b.date_column} AS DATE))) AS INTEGER) AS y0,
+               CAST(year(MAX(CAST(${b.date_column} AS DATE))) AS INTEGER) AS y1
+        FROM ${b.table}
+    `, mta_api_conn);
+    const table_years = [];
+    for (let y = Number(span[0].y0); y <= Number(span[0].y1); y++) table_years.push(y);
+    const mta_holidays = rpa_mta_baseline_holiday_dates(table_years).map(d => `DATE '${d}'`).join(", ");
+
+    const baselines = await query(`
+        WITH src AS (
+            SELECT
+                CAST(${b.date_column} AS DATE) AS day,
+                CAST(${cols.ridership} AS DOUBLE) AS ridership,
+                CAST(${cols.pct} AS DOUBLE) AS pct
+            FROM ${b.table}
+            WHERE ${cols.ridership} IS NOT NULL AND ${cols.pct} IS NOT NULL
+        )
+        SELECT
+            CAST(month(day) AS INTEGER) AS month,
+            CASE
+                WHEN day IN (${mta_holidays}) OR isodow(day) = 7 THEN 'sunhol'
+                WHEN isodow(day) = 6 THEN 'sat'
+                ELSE 'wkday'
+            END AS mta_group,
+            median(ridership / pct) AS baseline,
+            CAST(COUNT(*) AS INTEGER) AS n_days_used,
+            max(pct) AS max_pct
+        FROM src
+        WHERE pct >= ${b.min_pct}
+        GROUP BY ALL
+    `, mta_api_conn);
+
+    if (baselines.some(r => Number(r.max_pct) > 5)) {
+        throw new Error(`${mode_config.label}: "${cols.pct}" looks like whole percents (e.g. 48), expected fractions (0.48)`);
+    }
+    const base = {};
+    for (const r of baselines) base[`${r.month}|${r.mta_group}`] = Number(r.baseline);
+
+    const year = b.year;
+    const ours = new Set(rpa_holiday_dates([year]));
+    const monthly_totals = await rpa_overall_monthly_totals(mode_config, year);
+    const out = [];
+
+    for (let month = 1; month <= 12; month++) {
+        const get = g => {
+            const v = base[`${month}|${g}`];
+            if (v === undefined) throw new Error(`${mode_config.label}: no pct-baseline days for month ${month}, group ${g} (min_pct ${b.min_pct})`);
+            return v;
+        };
+        const counts = { weekday: 0, sat: 0, sun: 0, holiday: 0 };
+        let overall_days = 0;
+
+        for (let d = new Date(Date.UTC(year, month - 1, 1)); d.getUTCMonth() === month - 1; d.setUTCDate(d.getUTCDate() + 1)) {
+            const iso = d.toISOString().slice(0, 10), dow = d.getUTCDay();
+            if (ours.has(iso)) counts.holiday++;
+            else if (dow === 6) counts.sat++;
+            else if (dow === 0) counts.sun++;
+            else counts.weekday++;
+            overall_days++;
+        }
+        if (monthly_totals[month] === undefined) {
+            throw new Error(`${mode_config.label}: no ${year}-${String(month).padStart(2, "0")} total in ${OVERALL_2019_MONTHLY.table} for agencies ${OVERALL_2019_MONTHLY.agencies[mode_config.mode].join(", ")}`);
+        }
+
+        const mm = String(month).padStart(2, "0");
+        const weekend_days = counts.sat + counts.sun;
+        out.push({ year, month: mm, day_type: "weekday", avg_daily_count: Math.round(get("wkday")), num_days: counts.weekday });
+        out.push({ year, month: mm, day_type: "weekend", avg_daily_count: Math.round((counts.sat * get("sat") + counts.sun * get("sunhol")) / weekend_days), num_days: weekend_days });
+        if (counts.holiday > 0) out.push({ year, month: mm, day_type: "holiday", avg_daily_count: Math.round(get("sunhol")), num_days: counts.holiday });
+        out.push({ year, month: mm, day_type: "overall", avg_daily_count: Math.round(monthly_totals[month] / overall_days), num_days: overall_days });
+    }
+    return out;
+}
+
+//{month (1-12): published monthly total} for one mode and year, from OVERALL_2019_MONTHLY
+async function rpa_overall_monthly_totals(mode_config, year) {
+    const o = OVERALL_2019_MONTHLY;
+    const agencies = o.agencies[mode_config.mode];
+    if (agencies === undefined) {
+        throw new Error(`${mode_config.label}: OVERALL_2019_MONTHLY.agencies has no entry for "${mode_config.mode}"`);
+    }
+    const rows = await query(`
+        SELECT CAST(month(month) AS INTEGER) AS m, SUM(ridership) AS total
+        FROM ${o.table}
+        WHERE year(month) = ${year}
+            AND agency IN (${agencies.map(a => `'${a}'`).join(", ")})
+        GROUP BY m
+    `, mta_api_conn);
+    const totals = {};
+    for (const r of rows) totals[Number(r.m)] = Number(r.total);
+    return totals;
+}
+
+//function: one mode config in, one JSON out
+async function export_rpa_yr_x_ridership(mode_config) {
+    if (mode_config.use_2019_aggregator && mode_config.use_2019_pct_baseline) {
+        throw new Error(`${mode_config.label}: use_2019_aggregator and use_2019_pct_baseline are both on; pick one`);
+    }
+
+    const agg = AGGREGATORS_2019[mode_config.mode];
+    let use_agg = mode_config.use_2019_aggregator && agg !== undefined && mode_config.years.includes(agg.year);
+
+    if (mode_config.use_2019_aggregator && agg === undefined) {
+        throw new Error(`${mode_config.label}: use_2019_aggregator is on, but AGGREGATORS_2019 has no entry for "${mode_config.mode}"`);
+    }
+
+    let use_pct = mode_config.use_2019_pct_baseline === true && mode_config.years.includes(PCT_BASELINE_2019.year);
+
+    //a switched-on 2019 source whose table has not been pulled into report_card.duckdb yet:
+    //warn and leave 2019 empty for this mode (instead of failing the whole --RPA_CP run)
+    if (use_agg && !(await rpa_table_exists(agg.table))) {
+        console.warn(`RPA_CP: ${mode_config.label}: 2019 aggregator is on, but table "${agg.table}" is not in report_card.duckdb yet; 2019 left empty`);
+        use_agg = false;
+    }
+    if (use_pct && !(await rpa_table_exists(PCT_BASELINE_2019.table))) {
+        console.warn(`RPA_CP: ${mode_config.label}: 2019 pct baseline is on, but table "${PCT_BASELINE_2019.table}" is not in report_card.duckdb yet; 2019 left empty`);
+        use_pct = false;
+    }
+    const year_2019_switched_on = mode_config.use_2019_aggregator || mode_config.use_2019_pct_baseline;
+
+    const daily_years = mode_config.years.filter(y => !(year_2019_switched_on && y === 2019));
+    const agg_years = use_agg ? [agg.year] : [];
 
     const rows = [
         ...(await rpa_monthly_avg_by_day_type(mode_config, daily_years, "daily")),
-        ...(await rpa_monthly_avg_by_day_type(mode_config, hourly_years, "hourly_2019")),
+        ...(await rpa_monthly_avg_by_day_type(mode_config, agg_years, "aggregator_2019")),
+        ...(use_pct ? await rpa_pct_baseline_2019_rows(mode_config) : []),
     ];
 
     //shape: { weekday: { "2024": [{month, count, num_days}, ...], ... }, weekend: {...} }
@@ -221,7 +492,8 @@ async function export_rpa_yr_x_ridership(mode_config) {
         metric: "monthly average daily ridership",
         sources: {
             daily: "mta_overall_ridership_traffic",
-            ...(use_hourly ? { [HOURLY_2019_AGGREGATOR.year]: HOURLY_2019_AGGREGATOR.table } : {}),
+            ...(use_agg ? { [agg.year]: agg.table } : {}),
+            ...(use_pct ? { [PCT_BASELINE_2019.year]: `${PCT_BASELINE_2019.table} (2019 weekday/weekend/holiday back-calculated from ridership / % of comparable pre-pandemic day); ${OVERALL_2019_MONTHLY.table} (2019 overall = monthly total / days in month)` } : {}),
         },
     };
     for (const day_type of mode_config.day_types) {
