@@ -76,7 +76,7 @@ function query(sql, db) {
 //  │        │ overall = monthly     │ mta_overall_ridership_traffic_old           │
 //  │        │ total ÷ days          │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │ MNR    │ Same as LIRR          │ same                                        │
+//  │ MNR    │ Same as LIRR          │ Same as LIRR                                │
 //  └────────┴───────────────────────┴─────────────────────────────────────────────┘
 //
 //  Holidays are their own day type, so they are never counted as a weekday or a
@@ -192,7 +192,7 @@ const OVERALL_2019_MONTHLY = {
 const RPA_YR_X_MODES = [
     { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
     { mode: "Bus",    label: "bus",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
-    { mode: "AAR",    label: "aar",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "overall"],            use_2019_aggregator: true,  use_2019_pct_baseline: false },
+    { mode: "AAR",    label: "aar",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
     { mode: "LIRR",   label: "lirr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
     { mode: "MNR",    label: "mnrr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
 ];
