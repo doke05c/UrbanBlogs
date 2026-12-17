@@ -3645,7 +3645,8 @@ if (PAGE == "mta-ridership") {
   const monthly_mnr_entries_from_mar_2020_rows = await fetch("/src/json/monthly_mnr_entries_from_mar_2020.json")
       .then(res => res.json());
 
-  //GET MONTHLY AAR ENTRIES SINCE MAR 2020
+  //GET MONTHLY AAR RIDERSHIP SINCE MAR 2020
+  //(paratransit datasets fn46-66ir + hasd-hdb7, "ridership" = clients + attendants + guests; built in build_views.js, AAR_PARATRANSIT)
   const monthly_aar_entries_from_mar_2020_rows = await fetch("/src/json/monthly_aar_entries_from_mar_2020.json")
       .then(res => res.json());
 
@@ -3671,7 +3672,8 @@ if (PAGE == "mta-ridership") {
   const monthly_mnr_entries_to_mar_2020_rows = await fetch("/src/json/monthly_mnr_entries_to_mar_2020_old.json")
       .then(res => res.json());
 
-  //GET MONTHLY AAR ENTRIES UP TO MAR 2020
+  //GET MONTHLY AAR RIDERSHIP UP TO MAR 2020
+  //(same paratransit source and measure as the file above, so old + new join without a break; starts Oct 2016)
   const monthly_aar_entries_to_mar_2020_rows = await fetch("/src/json/monthly_aar_entries_to_mar_2020_old.json")
       .then(res => res.json());
 

@@ -33,6 +33,46 @@ function query(sql, db) {
 }
 
 //=====================================================================================
+//  ACCESS-A-RIDE (AAR) SOURCE, shared by the Report Card AND --RPA_CP
+//  Every AAR number comes from the MTA NYCT Paratransit datasets, "ridership" column
+//  (riders: clients + personal care attendants + guests on completed trips):
+//    mta_nyct_paratransit_ridership_2016_2023     Oct 2016 - Dec 2023  https://data.ny.gov/Transportation/MTA-NYCT-Paratransit-Ridership-October-2016-2023/fn46-66ir/about_data
+//    mta_nyct_paratransit_ridership_2024_present  Jan 2024 - present   https://data.ny.gov/Transportation/MTA-NYCT-Paratransit-Ridership-Beginning-2024/hasd-hdb7/about_data
+//  NOT mta_overall_ridership_traffic (sayj-mze2) mode 'AAR': that counts SCHEDULED TRIPS
+//  ("a measure of scheduled trips as an indicator of demand, rather than completed trips",
+//  sayj-mze2 overview PDF, Data Collection Methodology). NOT mta_overall_ridership_traffic_old
+//  (xfre-bxip) agency 'AAR' either: a monthly revenue-based figure, not daily.
+//  Caveat (fn46-66ir overview): before 2022 only paid, manually reconciled trips were reported;
+//  from 2022 all performed trips (performed trips run 2.5-6.6% above reconciled paid trips).
+//=====================================================================================
+const AAR_PARATRANSIT = {
+    tables: ["mta_nyct_paratransit_ridership_2016_2023", "mta_nyct_paratransit_ridership_2024_present"],
+    day_column: "day",
+    ridership_column: "ridership",
+};
+
+//SQL: one row per day (day DATE, count), both paratransit tables, COMPLETE MONTHS ONLY.
+//The 2024-present dataset is published a month at a time, so its last month is usually complete:
+//cutoff = first day of the month AFTER the last complete month (the month of the latest day
+//is kept only if the latest day is that month's last day).
+function aar_paratransit_daily_sql() {
+    const a = AAR_PARATRANSIT;
+    const unioned = a.tables.map(t => `
+            SELECT CAST(${a.day_column} AS DATE) AS day, ${a.ridership_column} AS ridership FROM ${t}`).join(`
+            UNION ALL`);
+    return `
+        SELECT day, SUM(ridership) AS count
+        FROM (${unioned}
+        ) AS paratransit
+        WHERE day < (
+            SELECT date_trunc('month', MAX(day) + INTERVAL 1 DAY) FROM (${unioned}
+            ) AS latest
+        )
+        GROUP BY day
+    `;
+}
+
+//=====================================================================================
 //=====================================================================================
 //  RPA YR X UPDATE BRANCH SECTION, CREATES JSON DATA FOR rpa_YR_X.py
 //  RUN WITH THIS!!!!! [ node scripts/build_views.js --RPA_CP ]
@@ -50,7 +90,7 @@ function query(sql, db) {
 //  PRE-2020 DATA (2019 aggregators, one per sub-agency, see AGGREGATORS_2019 below):
 //    Subway: https://dev.socrata.com/foundry/data.ny.gov/t69i-h2me  (hourly 2017-2019; 2019 pulled as daily totals)
 //    Bus:    https://dev.socrata.com/foundry/data.ny.gov/98u6-vmgs  (hourly 2017-2019; 2019 pulled as daily totals)
-//    AAR:    https://dev.socrata.com/foundry/data.ny.gov/fn46-66ir  (daily x hour x provider x borough, Oct 2016-2023)
+//    AAR:    not an aggregator: ALL years come from the paratransit datasets (see E and AAR_PARATRANSIT)
 //    LIRR / MNR: no daily 2019 source exists; back-calculated from https://dev.socrata.com/foundry/data.ny.gov/vxuj-8kew
 //  ALTERNATIVE 2019 SOURCE, ALL MODES (see PCT_BASELINE_2019 below):
 //    https://dev.socrata.com/foundry/data.ny.gov/vxuj-8kew  (MTA Daily Ridership 2020-2025, deprecated/static)
@@ -77,7 +117,7 @@ function query(sql, db) {
 //                    day_types includes "holiday" (none do now)
 //          overall = every day of the month, holidays included
 //
-//  B. 2024-2026, ALL MODES (Subway, Bus, AAR, LIRR, MNR)
+//  B. 2024-2026, SUBWAY / BUS / LIRR / MNR (AAR: see E)
 //    Source: mta_overall_ridership_traffic (data.ny.gov sayj-mze2), rows for that mode,
 //      summed per date.
 //    Cutoff: only days before the first day of the month holding the table's latest date
@@ -87,7 +127,7 @@ function query(sql, db) {
 //    weekday / weekend / overall: plain average of that month's daily values of that
 //      day type (rules A2, A3). All three from the same daily rows.
 //
-//  C. 2019, SUBWAY / BUS / AAR (true 2019 daily values, "aggregator" path)
+//  C. 2019, SUBWAY / BUS (true 2019 daily values, "aggregator" path)
 //    Same code as B (same holiday list, same day types, plain averages); only the daily
 //    source differs. All three day types come from the same daily rows.
 //      Subway: mta_subway_daily_ridership_2019. One row per day = sum of the hourly
@@ -96,8 +136,6 @@ function query(sql, db) {
 //      Bus:    mta_bus_daily_ridership_2019. One row per day = sum of the hourly
 //              "ridership" in 98u6-vmgs, added up by Socrata. Runs ~5% below MTA's own
 //              2019 bus figures.
-//      AAR:    mta_nyct_paratransit_ridership_2016_2023 (fn46-66ir), "trips" summed per
-//              day. Runs ~12% below the scheduled trips used in B.
 //
 //  D. 2019, LIRR / MNR (no daily 2019 data exists, "pct baseline" path)
 //    weekday and weekend are BACK-CALCULATED; overall is NOT.
@@ -122,6 +160,17 @@ function query(sql, db) {
 //          weighted by days, does not exactly equal overall: within ~1.4% most months;
 //          October (Columbus Day) about +2.5% to +3.7%; LIRR November about -2%.
 //
+//  E. ALL YEARS (2019 AND 2024-2026), AAR ("paratransit" path, mode daily_source "aar_paratransit")
+//    Source: AAR_PARATRANSIT (top of file): mta_nyct_paratransit_ridership_2016_2023 (fn46-66ir)
+//      + mta_nyct_paratransit_ridership_2024_present (hasd-hdb7), "ridership" (clients +
+//      personal care attendants + guests) summed per day. Same measure in every year.
+//      (NOT sayj-mze2's AAR = scheduled trips; ~13-25% below these riders.)
+//    Cutoff: complete months only. The month of the latest day is kept only if that day
+//      is the month's last day (hasd-hdb7 is published a month at a time).
+//    weekday / weekend / overall: same code as B (rules A2, A3), all from the same daily rows.
+//    Caveat: before 2022 only paid, manually reconciled trips were reported; from 2022 all
+//      performed trips (2.5-6.6% higher, per the fn46-66ir overview), so 2019 may run a few % low.
+//
 //  2019 SOURCES BY MODE (short version):
 //  ┌────────┬───────────────────────┬─────────────────────────────────────────────┐
 //  │  Mode  │      2019 source      │                    Table                    │
@@ -132,7 +181,7 @@ function query(sql, db) {
 //  │ Bus    │ C: hourly added up    │ mta_bus_daily_ridership_2019                │
 //  │        │ per day               │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │ AAR    │ C: daily trips        │ mta_nyct_paratransit_ridership_2016_2023    │
+//  │ AAR    │ E: daily ridership    │ mta_nyct_paratransit_ridership_2016_2023    │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
 //  │ LIRR   │ D: weekday/weekend    │ mta_daily_ridership_2020_2025 (wkday/wkend) │
 //  │        │ back-calculated;      │ mta_overall_ridership_traffic_old (overall) │
@@ -151,8 +200,8 @@ function query(sql, db) {
 //  │ Bus    │ B: daily ridership    │ mta_overall_ridership_traffic               │
 //  │        │ (mode = 'Bus')        │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │ AAR    │ B: daily scheduled    │ mta_overall_ridership_traffic               │
-//  │        │ trips (mode = 'AAR')  │                                             │
+//  │ AAR    │ E: daily ridership    │ mta_nyct_paratransit_ridership_2024_present │
+//  │        │ (riders, not trips)   │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
 //  │ LIRR   │ B: daily ridership    │ mta_overall_ridership_traffic               │
 //  │        │ (mode = 'LIRR')       │                                             │
@@ -161,7 +210,7 @@ function query(sql, db) {
 //  │        │ (mode = 'MNR')        │                                             │
 //  └────────┴───────────────────────┴─────────────────────────────────────────────┘
 //  All modes: weekday, weekend and overall come from the same daily rows; the latest
-//  (possibly partial) month in the table is left out (see B, Cutoff).
+//  (possibly partial) month is left out (see B, Cutoff; AAR: E, Cutoff).
 //=====================================================================================
 //=====================================================================================
 
@@ -194,15 +243,7 @@ const AGGREGATORS_2019 = {
         //NOTE: excludes cash fares and fare evasion; check it against a 2020+ month before trusting it
         where: "",
     },
-    AAR: {
-        year: 2019,
-        table: "mta_nyct_paratransit_ridership_2016_2023", //created in api_pull_test.py
-        timestamp_column: "day",
-        //"trips" is closest to the daily table's AAR (total scheduled trips), but ran ~12-13% lower
-        //on the 2023 days checked; "ridership" (riders, incl. companions) ran ~20% higher
-        ridership_column: "trips",
-        where: "",
-    },
+    //AAR: no aggregator; every AAR year comes from AAR_PARATRANSIT (rule E)
     //LIRR / MNR: no daily 2019 source exists, so no aggregator; they use PCT_BASELINE_2019 below
 };
 
@@ -215,8 +256,8 @@ const AGGREGATORS_2019 = {
 //Checked 12/2026: implied values agree within ~1% (IQR) per group, no drift 2020-2025, and the
 //ridership columns equal mta_overall_ridership_traffic exactly. Rebuilt 2019 monthly totals match
 //the published monthly table within ~0.5% in most months (Subway/Bus/MNR), ~1% (LIRR); months with
-//holidays can be off ~2% because MTA's 2019 holiday grouping isn't published. AAR = scheduled trips
-//(same measure as the daily table's AAR, NOT the published monthly AAR, which is ~15% higher).
+//holidays can be off ~2% because MTA's 2019 holiday grouping isn't published.
+//No AAR entry: vxuj-8kew's AAR is scheduled trips; AAR uses AAR_PARATRANSIT (rule E) instead.
 //  table:       DuckDB table name in report_card.duckdb
 //  date_column: the date column
 //  min_pct:     ignore days below this % (the % is rounded to 2 decimals, so low % = big rounding error)
@@ -229,7 +270,6 @@ const PCT_BASELINE_2019 = {
     columns: {                                //names as Socrata gives them (and as api_pull_test.py stores them)
         Subway: { ridership: "subways_total_estimated_ridership",     pct: "subways_of_comparable_pre_pandemic_day" },
         Bus:    { ridership: "buses_total_estimated_ridersip",        pct: "buses_of_comparable_pre_pandemic_day" }, //"ridersip" [sic]
-        AAR:    { ridership: "access_a_ride_total_scheduled_trips",   pct: "access_a_ride_of_comparable_pre_pandemic_day" },
         LIRR:   { ridership: "lirr_total_estimated_ridership",        pct: "lirr_of_comparable_pre_pandemic_day" },
         MNR:    { ridership: "metro_north_total_estimated_ridership", pct: "metro_north_of_comparable_pre_pandemic_day" },
     },
@@ -243,7 +283,6 @@ const OVERALL_2019_MONTHLY = {
     agencies: {
         Subway: ["Subway"],
         Bus:    ["NYCT Bus", "MTA Bus"],
-        AAR:    ["AAR"],
         LIRR:   ["LIRR"],
         MNR:    ["MNR"],
     },
@@ -253,13 +292,14 @@ const OVERALL_2019_MONTHLY = {
 //2019 comes from at most ONE of these (both on = error):
 //  use_2019_aggregator:   2019 from AGGREGATORS_2019[mode] (finer-grained 2019 table, true daily totals)
 //  use_2019_pct_baseline: 2019 from PCT_BASELINE_2019 (back-calculated MTA 2019 monthly averages)
-//Subway / Bus / AAR: true daily 2019 totals from their hourly/daily tables (aggregator).
+//Subway / Bus: true daily 2019 totals from their hourly tables (aggregator).
+//AAR: daily_source "aar_paratransit": every year (2019 included) from AAR_PARATRANSIT, no 2019 switch.
 //LIRR / MNR: no daily 2019 source exists, so 2019 is back-calculated (pct baseline).
 //If a switched-on table is not in report_card.duckdb yet, --RPA_CP warns and leaves 2019 empty.
 const RPA_YR_X_MODES = [
     { mode: "Subway", label: "subway", years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
     { mode: "Bus",    label: "bus",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
-    { mode: "AAR",    label: "aar",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: true,  use_2019_pct_baseline: false },
+    { mode: "AAR",    label: "aar",    years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: false, daily_source: "aar_paratransit" },
     { mode: "LIRR",   label: "lirr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
     { mode: "MNR",    label: "mnrr",   years: [2019, 2024, 2025, 2026], day_types: ["weekday", "weekend", "overall"], use_2019_aggregator: false, use_2019_pct_baseline: true  },
 ];
@@ -305,9 +345,20 @@ function rpa_holiday_dates(years) {
     return [...dates].sort();
 }
 
-//SQL for one row per day: (day DATE, count). Comes from either the daily table or the mode's 2019 aggregator.
+//SQL for one row per day: (day DATE, count). Comes from the daily table, the mode's 2019 aggregator,
+//or (AAR, daily_source "aar_paratransit") the paratransit datasets for every year.
 function rpa_daily_source_sql(mode_config, years, source) {
     const year_list = years.join(", ");
+    if (source === "daily" && mode_config.daily_source === "aar_paratransit") {
+        return `
+            SELECT day, count
+            FROM (${aar_paratransit_daily_sql()})
+            WHERE year(day) IN (${year_list})
+        `;
+    }
+    if (source === "daily" && mode_config.daily_source !== undefined) {
+        throw new Error(`${mode_config.label}: unknown daily_source "${mode_config.daily_source}"`);
+    }
     if (source === "aggregator_2019") {
         const a = AGGREGATORS_2019[mode_config.mode];
         return `
@@ -522,6 +573,16 @@ async function export_rpa_yr_x_ridership(mode_config) {
     if (mode_config.use_2019_aggregator && mode_config.use_2019_pct_baseline) {
         throw new Error(`${mode_config.label}: use_2019_aggregator and use_2019_pct_baseline are both on; pick one`);
     }
+    if (mode_config.daily_source === "aar_paratransit" && (mode_config.use_2019_aggregator || mode_config.use_2019_pct_baseline)) {
+        throw new Error(`${mode_config.label}: daily_source "aar_paratransit" already covers 2019; turn the 2019 switches off`);
+    }
+    if (mode_config.daily_source === "aar_paratransit") {
+        for (const t of AAR_PARATRANSIT.tables) {
+            if (!(await rpa_table_exists(t))) {
+                throw new Error(`${mode_config.label}: table "${t}" is not in report_card.duckdb yet (run api_pull_test.py)`);
+            }
+        }
+    }
 
     const agg = AGGREGATORS_2019[mode_config.mode];
     let use_agg = mode_config.use_2019_aggregator && agg !== undefined && mode_config.years.includes(agg.year);
@@ -558,7 +619,9 @@ async function export_rpa_yr_x_ridership(mode_config) {
         mode: mode_config.mode,
         metric: "monthly average daily ridership",
         sources: {
-            daily: "mta_overall_ridership_traffic",
+            daily: mode_config.daily_source === "aar_paratransit"
+                ? `${AAR_PARATRANSIT.tables.join(" + ")} ("${AAR_PARATRANSIT.ridership_column}": riders, all years)`
+                : "mta_overall_ridership_traffic",
             ...(use_agg ? { [agg.year]: agg.table } : {}),
             ...(use_pct ? { [PCT_BASELINE_2019.year]: `${PCT_BASELINE_2019.table} (2019 weekday/weekend/holiday back-calculated from ridership / % of comparable pre-pandemic day); ${OVERALL_2019_MONTHLY.table} (2019 overall = monthly total / days in month)` } : {}),
         },
@@ -791,28 +854,17 @@ async function build() {
         JSON.stringify(monthly_bus_entries_from_mar_2020)
     );
 
-    //entire history of monthly aar entries since 03/2020
+    //entire history of monthly aar ridership since 03/2020
+    //from the paratransit datasets ("ridership"), NOT sayj-mze2 (scheduled trips): see AAR_PARATRANSIT
     const monthly_aar_entries_from_mar_2020 = await query(`
-        WITH max_date AS (
-            SELECT MAX(CAST(date AS DATE)) AS max_d
-            FROM mta_overall_ridership_traffic
-        ),
-
-        cutoff AS (
-            SELECT date_trunc('month', max_d) AS cutoff_date
-            FROM max_date
-        )
-
         SELECT
-            strftime(date, '%Y-%m') AS month,
-            SUM(count) AS count,
-        
-        FROM mta_overall_ridership_traffic
+            strftime(day, '%Y-%m') AS month,
+            SUM(count) AS count
 
-        WHERE mode = 'AAR'
-            AND CAST(date AS DATE) >= DATE '2020-03-01'
-            AND CAST(date AS DATE) < (SELECT cutoff_date FROM cutoff)
-        
+        FROM (${aar_paratransit_daily_sql()})
+
+        WHERE day >= DATE '2020-03-01'
+
         GROUP BY month
         ORDER BY month;
     `, mta_api_conn);
@@ -2121,6 +2173,9 @@ async function build() {
         WHERE DATE(date) >= (
             SELECT MAX(DATE(date)) FROM mta_overall_ridership_traffic    
             ) - INTERVAL 6 DAY
+            --no AAR: sayj-mze2's AAR is scheduled trips, and the paratransit datasets (AAR_PARATRANSIT)
+            --are published monthly, so there is no last-7-days AAR ridership
+            AND mode <> 'AAR'
         
         GROUP BY DATE(date), mode
         ORDER BY DATE(date), mode
@@ -2184,9 +2239,24 @@ await export_mta_old_ridership(
     "monthly_bus_entries_to_mar_2020_old"
 );
 
-await export_mta_old_ridership(
-    "AAR",
-    "monthly_aar_entries_to_mar_2020_old"
+//AAR up to 03/2020: from the paratransit datasets ("ridership", from Oct 2016), NOT
+//mta_overall_ridership_traffic_old, so old + new are the same measure: see AAR_PARATRANSIT
+const monthly_aar_entries_to_mar_2020 = await query(`
+    SELECT
+        strftime(day, '%Y-%m') AS month,
+        SUM(count) AS count
+
+    FROM (${aar_paratransit_daily_sql()})
+
+    WHERE day < DATE '2020-03-01'
+
+    GROUP BY month
+    ORDER BY month;
+`, mta_api_conn);
+
+fs.writeFileSync(
+    "src/json/monthly_aar_entries_to_mar_2020_old.json",
+    JSON.stringify(monthly_aar_entries_to_mar_2020)
 );
 
 
