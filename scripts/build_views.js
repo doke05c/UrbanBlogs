@@ -58,35 +58,115 @@ function query(sql, db) {
 //  Incorporation into JSON exports IS prepared in this section, flags if data is missing
 //
 //
-//  2019 SOURCES BY MODE:
+//  HOW EVERY NUMBER IS MADE (weekday / weekend / overall, per mode and year)
+//
+//  A. SHARED RULES
+//    A1. Output value: monthly AVERAGE DAILY ridership, rounded to a whole number,
+//        with num_days = how many days went into that average.
+//    A2. Our holiday list (rpa_holiday_dates), used to sort days into day types:
+//          New Year's Day, MLK Day, Presidents' Day, Memorial Day, Juneteenth (2021+ only),
+//          Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving, Christmas.
+//          Fixed-date holidays on a Saturday: that Saturday AND the Friday before are holidays.
+//          Fixed-date holidays on a Sunday:   that Sunday AND the Monday after are holidays.
+//          Dec 31 is a holiday when the next Jan 1 is a Saturday.
+//          NOT holidays: day after Thanksgiving, Christmas Eve, New Year's Eve (unless above).
+//    A3. Day types:
+//          weekday = Mon-Fri, not on the holiday list
+//          weekend = Sat-Sun, not on the holiday list
+//          holiday = on the holiday list (any day of the week); not exported unless a mode's
+//                    day_types includes "holiday" (none do now)
+//          overall = every day of the month, holidays included
+//
+//  B. 2024-2026, ALL MODES (Subway, Bus, AAR, LIRR, MNR)
+//    Source: mta_overall_ridership_traffic (data.ny.gov sayj-mze2), rows for that mode,
+//      summed per date.
+//    Cutoff: only days before the first day of the month holding the table's latest date
+//      (latest date across ALL modes). So the current, partial month is dropped. A month
+//      that is complete but is also the latest month in the table is dropped too, until
+//      a day of the next month arrives.
+//    weekday / weekend / overall: plain average of that month's daily values of that
+//      day type (rules A2, A3). All three from the same daily rows.
+//
+//  C. 2019, SUBWAY / BUS / AAR (true 2019 daily values, "aggregator" path)
+//    Same code as B (same holiday list, same day types, plain averages); only the daily
+//    source differs. All three day types come from the same daily rows.
+//      Subway: mta_subway_daily_ridership_2019. One row per day = sum of the hourly
+//              "ridership" in t69i-h2me for transit_mode = 'subway' (no SIR, no tram),
+//              added up by Socrata when api_pull_test.py pulls it.
+//      Bus:    mta_bus_daily_ridership_2019. One row per day = sum of the hourly
+//              "ridership" in 98u6-vmgs, added up by Socrata. Runs ~5% below MTA's own
+//              2019 bus figures.
+//      AAR:    mta_nyct_paratransit_ridership_2016_2023 (fn46-66ir), "trips" summed per
+//              day. Runs ~12% below the scheduled trips used in B.
+//
+//  D. 2019, LIRR / MNR (no daily 2019 data exists, "pct baseline" path)
+//    weekday and weekend are BACK-CALCULATED; overall is NOT.
+//    D1. Source for weekday/weekend: mta_daily_ridership_2020_2025 (vxuj-8kew), each day
+//        Mar 2020 - Jan 2025: that day's ridership and its "% of comparable pre-pandemic day".
+//        ridership / % = MTA's 2019 average for that day's month and day group.
+//    D2. MTA's three day groups (rpa_mta_baseline_holiday_dates), applied to the 2020-2025 days:
+//          sun/hol = Sundays, plus our holiday list (A2) WITHOUT Columbus Day and WITH the
+//                    day after Thanksgiving (this matches how MTA groups days)
+//          sat     = Saturdays not in sun/hol
+//          wkday   = every other day
+//    D3. For each (calendar month, group): the MEDIAN of ridership / % over all its days
+//        with % >= 50% (PCT_BASELINE_2019.min_pct; lower % = bigger rounding error).
+//    D4. 2019 weekday = the month's wkday value.
+//          num_days = 2019 weekdays in that month under OUR list (A2, A3).
+//    D5. 2019 weekend = (n_sat x sat + n_sun x sun/hol) / (n_sat + n_sun), where n_sat and
+//          n_sun = that month's 2019 Saturdays and Sundays not on OUR list (A2).
+//    D6. 2019 holiday (not exported now) = the month's sun/hol value.
+//    D7. 2019 overall = the month's published 2019 total in mta_overall_ridership_traffic_old
+//          (xfre-bxip, agency LIRR or MNR) / days in the month. num_days = days in the month.
+//    D8. Because D4-D5 and D7 come from different sources, weekday + weekend + holiday,
+//          weighted by days, does not exactly equal overall: within ~1.4% most months;
+//          October (Columbus Day) about +2.5% to +3.7%; LIRR November about -2%.
+//
+//  2019 SOURCES BY MODE (short version):
 //  ┌────────┬───────────────────────┬─────────────────────────────────────────────┐
 //  │  Mode  │      2019 source      │                    Table                    │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │        │ Hourly totals added   │                                             │
-//  │ Subway │ up per day (subway    │ mta_subway_daily_ridership_2019             │
-//  │        │ rows only)            │                                             │
+//  │ Subway │ C: hourly added up    │ mta_subway_daily_ridership_2019             │
+//  │        │ per day, subway only  │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │ Bus    │ Hourly totals added   │ mta_bus_daily_ridership_2019                │
-//  │        │ up per day            │                                             │
+//  │ Bus    │ C: hourly added up    │ mta_bus_daily_ridership_2019                │
+//  │        │ per day               │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │ AAR    │ Daily trips           │ mta_nyct_paratransit_ridership_2016_2023    │
+//  │ AAR    │ C: daily trips        │ mta_nyct_paratransit_ridership_2016_2023    │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
-//  │        │ Back-calculated       │                                             │
-//  │ LIRR   │ weekday/weekend;      │ mta_daily_ridership_2020_2025 +             │
-//  │        │ overall = monthly     │ mta_overall_ridership_traffic_old           │
-//  │        │ total ÷ days          │                                             │
+//  │ LIRR   │ D: weekday/weekend    │ mta_daily_ridership_2020_2025 (wkday/wkend) │
+//  │        │ back-calculated;      │ mta_overall_ridership_traffic_old (overall) │
+//  │        │ overall = total/days  │                                             │
 //  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
 //  │ MNR    │ Same as LIRR          │ Same as LIRR                                │
 //  └────────┴───────────────────────┴─────────────────────────────────────────────┘
 //
-//  Holidays are their own day type, so they are never counted as a weekday or a
-//  weekend day. They are only written out if "holiday" is in a mode's day_types.
-//  "overall" is every day of the month (weekdays, weekends AND holidays) averaged together.
+//  2024-2026 SOURCES BY MODE (short version):
+//  ┌────────┬───────────────────────┬─────────────────────────────────────────────┐
+//  │  Mode  │   2024-2026 source    │                    Table                    │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ Subway │ B: daily ridership    │ mta_overall_ridership_traffic               │
+//  │        │ (mode = 'Subway')     │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ Bus    │ B: daily ridership    │ mta_overall_ridership_traffic               │
+//  │        │ (mode = 'Bus')        │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ AAR    │ B: daily scheduled    │ mta_overall_ridership_traffic               │
+//  │        │ trips (mode = 'AAR')  │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ LIRR   │ B: daily ridership    │ mta_overall_ridership_traffic               │
+//  │        │ (mode = 'LIRR')       │                                             │
+//  ├────────┼───────────────────────┼─────────────────────────────────────────────┤
+//  │ MNR    │ B: daily ridership    │ mta_overall_ridership_traffic               │
+//  │        │ (mode = 'MNR')        │                                             │
+//  └────────┴───────────────────────┴─────────────────────────────────────────────┘
+//  All modes: weekday, weekend and overall come from the same daily rows; the latest
+//  (possibly partial) month in the table is left out (see B, Cutoff).
 //=====================================================================================
 //=====================================================================================
 
 //where the RPA JSONs go: in SSTRP_DATA, outside this repo, so the site build and run_updates.sh never pick them up
-const RPA_YR_X_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_yr_n_json";
+const RPA_YR_X_OUT_DIR = "/mnt/16E592CD114CDCBB/Users/david/Documents/SSTRP_DATA/rpa_yr_n/rpa_yr_n_json";
 
 //---- 2019 aggregators (one per sub-agency) ----
 //2019 is not in mta_overall_ridership_traffic (it starts 2020-03-01). Each aggregator builds
@@ -123,20 +203,7 @@ const AGGREGATORS_2019 = {
         ridership_column: "trips",
         where: "",
     },
-    LIRR: {
-        year: 2019,
-        table: "mta_lirr_daily_ridership_2019",         //<- TODO: no source found yet; match api_pull_test.py
-        timestamp_column: "date",                       //<- TODO
-        ridership_column: "ridership",                  //<- TODO
-        where: "",
-    },
-    MNR: {
-        year: 2019,
-        table: "mta_mnr_daily_ridership_2019",          //<- TODO: no source found yet; match api_pull_test.py
-        timestamp_column: "date",                       //<- TODO
-        ridership_column: "ridership",                  //<- TODO
-        where: "",
-    },
+    //LIRR / MNR: no daily 2019 source exists, so no aggregator; they use PCT_BASELINE_2019 below
 };
 
 //---- 2019 pct baseline (back-calculated from vxuj-8kew, one table for all modes) ----
