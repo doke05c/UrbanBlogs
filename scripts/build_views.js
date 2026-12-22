@@ -211,6 +211,18 @@ function aar_paratransit_daily_sql() {
 //  └────────┴───────────────────────┴─────────────────────────────────────────────┘
 //  All modes: weekday, weekend and overall come from the same daily rows; the latest
 //  (possibly partial) month is left out (see B, Cutoff; AAR: E, Cutoff).
+//
+//  F. 2024-2026, MTA BRIDGE & TUNNEL CROSSINGS (RPA_YR_X_BT_CROSSINGS below; no 2019, no day types)
+//    Source: mta_bridge_traffic (data.ny.gov ebfx-2m7v), traffic_count, both directions, all
+//      payment methods. Broken down by vehicle type (vehicle_class_category) instead of day type.
+//    Days come from the "date" column, NOT transit_timestamp (in UTC since fall 2026).
+//    Cutoff: same as B, the month holding the table's latest date is dropped.
+//    Output per crossing (both directions together, and each direction on its own), vehicle type,
+//      year, month: total crossings, num_days = calendar days in
+//      the month, count = total / num_days (average daily crossings, every day of the month).
+//    CRZ / non-CRZ sums and yearly averages are made from these in build_rpa_yr_n_bt_crossings_xlsx.py.
+//    PANYNJ crossings are not exported here: that script reads the Report Card's
+//      src/json/monthly_*_panynj_crossings_from_jan_2011.json files.
 //=====================================================================================
 //=====================================================================================
 
@@ -655,11 +667,99 @@ async function export_rpa_yr_x_ridership(mode_config) {
     );
 }
 
+//---- MTA bridge & tunnel crossings by vehicle type (rule F) ----
+const RPA_YR_X_BT_CROSSINGS = {
+    table: "mta_bridge_traffic",
+    years: [2024, 2025, 2026],
+    total_label: "Total Vehicles",
+    file: "monthly_avg_daily_mta_bt_crossings_by_vehicle_type.json",
+};
+
+async function export_rpa_yr_x_bt_crossings() {
+    const b = RPA_YR_X_BT_CROSSINGS;
+    const in_range = `
+        year(date) IN (${b.years.join(", ")})
+        AND date < (SELECT date_trunc('month', MAX(date)) FROM ${b.table})
+    `;
+
+    //every exported month must have every one of its days, or total / days in month would be too low
+    const incomplete = await query(`
+        SELECT strftime(date, '%Y-%m') AS month
+        FROM ${b.table}
+        WHERE ${in_range}
+        GROUP BY month
+        HAVING COUNT(DISTINCT date) <> day(last_day(MIN(date)))
+        ORDER BY month;
+    `, mta_api_conn);
+    if (incomplete.length > 0) {
+        throw new Error(`${b.table}: days are missing in ${incomplete.map(r => r.month).join(", ")} (run api_pull_test.py)`);
+    }
+
+    //one row per crossing, direction (plus both together: NULL), vehicle type (plus the total of all types), and month
+    const rows = await query(`
+        SELECT
+            facility,
+            direction,
+            COALESCE(vehicle_class_category, '${b.total_label}') AS vehicle_type,
+            CAST(year(date) AS INTEGER) AS year,
+            strftime(date, '%m') AS month,
+            CAST(SUM(traffic_count) AS DOUBLE) AS total,
+            CAST(day(last_day(MIN(date))) AS INTEGER) AS num_days
+        FROM ${b.table}
+        WHERE ${in_range}
+        GROUP BY GROUPING SETS (
+            (facility, year(date), strftime(date, '%m'), vehicle_class_category),
+            (facility, year(date), strftime(date, '%m')),
+            (facility, direction, year(date), strftime(date, '%m'), vehicle_class_category),
+            (facility, direction, year(date), strftime(date, '%m'))
+        )
+        ORDER BY facility, direction, vehicle_type, year, month;
+    `, mta_api_conn);
+
+    //which of MTA's vehicle classes make up each vehicle type (shown on the sheets)
+    const classes = await query(`
+        SELECT DISTINCT vehicle_class, vehicle_class_description AS description, vehicle_class_category AS category
+        FROM ${b.table}
+        WHERE ${in_range}
+        ORDER BY vehicle_class;
+    `, mta_api_conn);
+    const vehicle_classes = {};
+    for (const c of classes) (vehicle_classes[c.category] ??= []).push(c.description);
+
+    //shape: { crossings: { "Queens Midtown Tunnel": { "Car": { "2024": [{month, total, count, num_days}, ...] } } },
+    //         directions: { "Queens Midtown Tunnel": { "Westbound to Manhattan": { "Car": ...same as above } } } }
+    const crossings = {};
+    const directions = {};
+    for (const row of rows) {
+        const by_type = row.direction === null
+            ? crossings[row.facility] ??= {}
+            : (directions[row.facility] ??= {})[row.direction] ??= {};
+        const by_year = by_type[row.vehicle_type] ??= Object.fromEntries(b.years.map(y => [y, []]));
+        by_year[row.year].push({
+            month: row.month,
+            total: row.total,
+            count: Math.round(row.total / row.num_days),
+            num_days: row.num_days,
+        });
+    }
+
+    fs.mkdirSync(RPA_YR_X_OUT_DIR, { recursive: true });
+    fs.writeFileSync(`${RPA_YR_X_OUT_DIR}/${b.file}`, JSON.stringify({
+        mode: "MTA Bridges & Tunnels",
+        metric: "monthly average daily crossings by vehicle type",
+        sources: { daily: `${b.table} (data.ny.gov ebfx-2m7v, MTA Bridges and Tunnels Hourly Crossings; both directions)` },
+        vehicle_classes,
+        crossings,
+        directions,
+    }));
+}
+
 //--RPA_CP output: every RPA year-X JSON
 async function build_rpa_cp() {
     for (const mode_config of RPA_YR_X_MODES) {
         await export_rpa_yr_x_ridership(mode_config);
     }
+    await export_rpa_yr_x_bt_crossings();
 }
 
 //=====================================================================================
